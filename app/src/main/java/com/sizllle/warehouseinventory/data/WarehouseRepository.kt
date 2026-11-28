@@ -2,6 +2,7 @@ package com.sizllle.warehouseinventory.data
 
 import com.sizllle.warehouseinventory.model.Product
 import com.google.firebase.firestore.FirebaseFirestore
+import com.sizllle.warehouseinventory.model.ProductTemplate
 import kotlinx.coroutines.tasks.await
 
 enum class SearchField(val label: String) {
@@ -23,6 +24,9 @@ class WarehouseRepository(
 
     private val productsCollection
         get() = firestore?.collection("products")
+
+    private val templatesCollection
+        get() = firestore?.collection("product_templates")
 
     private fun buildKeywords(
         boxCode: String,
@@ -216,6 +220,165 @@ class WarehouseRepository(
             }
             batch.commit().await()
 
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // -- Working with templates --
+
+    suspend fun getTemplates(): Result<List<ProductTemplate>> {
+        return try {
+            val collection = templatesCollection ?: return Result.success(emptyList())
+            val snapshot = collection.get().await()
+            val list = snapshot.documents.map { doc ->
+                ProductTemplate(
+                    id = doc.id,
+                    boxCode = doc.getString("boxCode").orEmpty(),
+                    detailCode = doc.getString("detailCode").orEmpty(),
+                    manufacturer = doc.getString("manufacturer").orEmpty(),
+                    carBrand = doc.getString("carBrand").orEmpty(),
+                    characteristics = doc.getString("characteristics").orEmpty(),
+                    defaultRack = (doc.getLong("defaultRack") ?: 1L).toInt(),
+                    defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt()
+                )
+            }.sortedBy { it.boxCode.lowercase() }
+            Result.success(list)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun findTemplateByBoxCode(boxCode: String): Result<ProductTemplate?> {
+        return try {
+            val cleanLower = boxCode.trim().lowercase()
+            if (cleanLower.isEmpty()) return Result.success(null)
+
+            val collection = templatesCollection ?: return Result.success(null)
+            val snapshot = collection
+                .whereEqualTo("boxCodeLower", cleanLower)
+                .limit(1)
+                .get()
+                .await()
+
+            val doc = snapshot.documents.firstOrNull() ?: return Result.success(null)
+            Result.success(
+                ProductTemplate(
+                    id = doc.id,
+                    boxCode = doc.getString("boxCode").orEmpty(),
+                    detailCode = doc.getString("detailCode").orEmpty(),
+                    manufacturer = doc.getString("manufacturer").orEmpty(),
+                    carBrand = doc.getString("carBrand").orEmpty(),
+                    characteristics = doc.getString("characteristics").orEmpty(),
+                    defaultRack = (doc.getLong("defaultRack") ?: 1L).toInt(),
+                    defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt()
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createTemplate(
+        boxCode: String,
+        detailCode: String,
+        manufacturer: String,
+        carBrand: String,
+        characteristics: String,
+        defaultRack: Int,
+        defaultShelf: Int
+    ): Result<Unit> {
+        return try {
+            val cleanBoxCode = boxCode.trim()
+            if (cleanBoxCode.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Укажите код товара (коробки)"))
+            }
+
+            val collection = templatesCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+
+            val existing = collection
+                .whereEqualTo("boxCodeLower", cleanBoxCode.lowercase())
+                .limit(1)
+                .get()
+                .await()
+
+            if (!existing.isEmpty) {
+                return Result.failure(
+                    IllegalStateException("Шаблон для кода «$cleanBoxCode» уже существует")
+                )
+            }
+
+            val cleanCarBrand = if (carBrand == "Не указано") "" else carBrand.trim()
+            val docRef = collection.document()
+            val data = hashMapOf(
+                "boxCode" to cleanBoxCode,
+                "boxCodeLower" to cleanBoxCode.lowercase(),
+                "detailCode" to detailCode.trim(),
+                "manufacturer" to manufacturer.trim(),
+                "carBrand" to cleanCarBrand,
+                "characteristics" to characteristics.trim(),
+                "defaultRack" to defaultRack,
+                "defaultShelf" to defaultShelf
+            )
+            docRef.set(data).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateTemplate(template: ProductTemplate): Result<Unit> {
+        return try {
+            val cleanBoxCode = template.boxCode.trim()
+            if (cleanBoxCode.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Код товара не может быть пустым"))
+            }
+            if (template.id.isBlank()) {
+                return Result.failure(IllegalArgumentException("Некорректный ID шаблона"))
+            }
+
+            val collection = templatesCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+
+            // Checking if the new product code is already used by another template
+            val duplicateSnapshot = collection
+                .whereEqualTo("boxCodeLower", cleanBoxCode.lowercase())
+                .get()
+                .await()
+
+            val hasConflict = duplicateSnapshot.documents.any { it.id != template.id }
+            if (hasConflict) {
+                return Result.failure(
+                    IllegalStateException("Шаблон для кода «$cleanBoxCode» уже существует")
+                )
+            }
+
+            val cleanCarBrand = if (template.carBrand == "Не указано") "" else template.carBrand.trim()
+            val data = hashMapOf(
+                "boxCode" to cleanBoxCode,
+                "boxCodeLower" to cleanBoxCode.lowercase(),
+                "detailCode" to template.detailCode.trim(),
+                "manufacturer" to template.manufacturer.trim(),
+                "carBrand" to cleanCarBrand,
+                "characteristics" to template.characteristics.trim(),
+                "defaultRack" to template.defaultRack,
+                "defaultShelf" to template.defaultShelf
+            )
+
+            collection.document(template.id).set(data).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteTemplate(templateId: String): Result<Unit> {
+        return try {
+            val collection = templatesCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            collection.document(templateId).delete().await()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)

@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -21,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,18 +32,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.Product
+import com.sizllle.warehouseinventory.model.ProductTemplate
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddProductScreen(
     repository: WarehouseRepository,
-    onProductAdded: () -> Unit = {}
+    onProductAdded: () -> Unit = {},
+    onOpenTemplates: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
 
@@ -59,11 +64,34 @@ fun AddProductScreen(
 
     var quantityText by remember { mutableStateOf("1") }
 
+    // Состояние подсказки по шаблону
+    var matchedTemplate by remember { mutableStateOf<ProductTemplate?>(null) }
+    var dismissedTemplateCode by remember { mutableStateOf<String?>(null) }
+
     var isSaving by remember { mutableStateOf(false) }
+    var isSavingTemplate by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
 
     val parsedQuantity = quantityText.toIntOrNull() ?: 0
+
+    // Проверяем наличие шаблона при изменении кода товара
+    LaunchedEffect(boxCode) {
+        val trimmed = boxCode.trim()
+        if (trimmed.isEmpty()) {
+            matchedTemplate = null
+            dismissedTemplateCode = null
+            return@LaunchedEffect
+        }
+        if (dismissedTemplateCode.equals(trimmed, ignoreCase = true)) {
+            matchedTemplate = null
+            return@LaunchedEffect
+        }
+        repository.findTemplateByBoxCode(trimmed)
+            .onSuccess { tpl ->
+                matchedTemplate = tpl
+            }
+    }
 
     Column(
         modifier = Modifier
@@ -72,10 +100,19 @@ fun AddProductScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Добавить товар на склад",
-            style = MaterialTheme.typography.headlineSmall
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Добавить товар на склад",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            OutlinedButton(onClick = onOpenTemplates) {
+                Text("Шаблоны")
+            }
+        }
 
         OutlinedTextField(
             value = boxCode,
@@ -88,6 +125,61 @@ fun AddProductScreen(
             isError = isError && boxCode.isBlank(),
             modifier = Modifier.fillMaxWidth()
         )
+
+        // Ненавязчивое предложение заполнить поля из шаблона
+        val tpl = matchedTemplate
+        if (tpl != null) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Найден шаблон для «${tpl.boxCode}». Заполнить поля из шаблона?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                boxCode = tpl.boxCode
+                                detailCode = tpl.detailCode
+                                manufacturer = tpl.manufacturer
+                                carBrand = tpl.carBrand.takeIf { it.isNotBlank() }
+                                    ?: Product.CAR_BRANDS.first()
+                                characteristics = tpl.characteristics
+                                rack = tpl.defaultRack.coerceIn(1, 8)
+                                shelf = tpl.defaultShelf.coerceIn(1, 9)
+                                matchedTemplate = null
+                                dismissedTemplateCode = tpl.boxCode
+                                statusMessage = "Поля заполнены по шаблону"
+                                isError = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Заполнить")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                dismissedTemplateCode = boxCode.trim()
+                                matchedTemplate = null
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Не сейчас")
+                        }
+                    }
+                }
+            }
+        }
 
         OutlinedTextField(
             value = detailCode,
@@ -301,6 +393,8 @@ fun AddProductScreen(
                         carBrand = Product.CAR_BRANDS.first()
                         characteristics = ""
                         quantityText = "1"
+                        matchedTemplate = null
+                        dismissedTemplateCode = null
                         statusMessage = if (qtyToAdd == 1) {
                             "Товар добавлен на склад"
                         } else {
@@ -313,7 +407,7 @@ fun AddProductScreen(
                     }
                 }
             },
-            enabled = !isSaving,
+            enabled = !isSaving && !isSavingTemplate,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
@@ -321,14 +415,46 @@ fun AddProductScreen(
             Text(if (isSaving) "Сохранение..." else "Сохранить товар")
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-    }
-}
+        OutlinedButton(
+            onClick = {
+                if (boxCode.isBlank()) {
+                    isError = true
+                    statusMessage = "Укажите код товара для создания шаблона"
+                    return@OutlinedButton
+                }
+                isError = false
+                isSavingTemplate = true
+                statusMessage = null
 
-@Preview(showBackground = true)
-@Composable
-fun AddProductScreenPreview() {
-    MaterialTheme {
-        AddProductScreen(repository = remember { WarehouseRepository() })
+                scope.launch {
+                    val result = repository.createTemplate(
+                        boxCode = boxCode,
+                        detailCode = detailCode,
+                        manufacturer = manufacturer,
+                        carBrand = carBrand,
+                        characteristics = characteristics,
+                        defaultRack = rack,
+                        defaultShelf = shelf
+                    )
+                    isSavingTemplate = false
+                    result.onSuccess {
+                        dismissedTemplateCode = boxCode.trim()
+                        matchedTemplate = null
+                        statusMessage = "Шаблон для «${boxCode.trim()}» создан"
+                    }.onFailure { err ->
+                        isError = true
+                        statusMessage = err.localizedMessage ?: "Не удалось создать шаблон"
+                    }
+                }
+            },
+            enabled = !isSaving && !isSavingTemplate,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text(if (isSavingTemplate) "Создание шаблона..." else "Создать шаблон")
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
