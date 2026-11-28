@@ -39,7 +39,13 @@ import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.SearchField
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.Product
+import java.util.Locale
 import kotlinx.coroutines.launch
+
+enum class WarehouseSortOption(val label: String) {
+    BOX_CODE_ASC("От A до Z"),
+    BOX_CODE_DESC("От Z до A")
+}
 
 data class WarehouseBoxGroup(
     val boxCode: String,
@@ -57,6 +63,23 @@ data class WarehouseBoxGroup(
             .joinToString(", ")
 }
 
+private fun sortWarehouseGroups(
+    groups: List<WarehouseBoxGroup>,
+    sortOption: WarehouseSortOption
+): List<WarehouseBoxGroup> {
+    return when (sortOption) {
+        WarehouseSortOption.BOX_CODE_ASC -> groups.sortedWith(
+            compareBy<WarehouseBoxGroup> { it.boxCode.isBlank() }
+                .thenBy { it.boxCode.trim().uppercase(Locale.ROOT) }
+        )
+
+        WarehouseSortOption.BOX_CODE_DESC -> groups.sortedWith(
+            compareBy<WarehouseBoxGroup> { it.boxCode.isBlank() }
+                .thenByDescending { it.boxCode.trim().uppercase(Locale.ROOT) }
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WarehouseScreen(
@@ -69,7 +92,10 @@ fun WarehouseScreen(
     var selectedField by remember { mutableStateOf(SearchField.BOX_CODE) }
     var fieldDropdownExpanded by remember { mutableStateOf(false) }
 
-    var groups by remember { mutableStateOf<List<WarehouseBoxGroup>>(emptyList()) }
+    var selectedSort by remember { mutableStateOf(WarehouseSortOption.BOX_CODE_ASC) }
+    var sortDropdownExpanded by remember { mutableStateOf(false) }
+
+    var rawGroups by remember { mutableStateOf<List<WarehouseBoxGroup>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -78,6 +104,10 @@ fun WarehouseScreen(
     var isMarkingUsed by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
+
+    val groups = remember(rawGroups, selectedSort) {
+        sortWarehouseGroups(rawGroups, selectedSort)
+    }
 
     fun loadProducts() {
         scope.launch {
@@ -103,13 +133,13 @@ fun WarehouseScreen(
                                 items = boxItems
                             )
                         }
-                        .sortedBy { it.boxCode.lowercase() }
 
-                    groups = builtGroups
+                    val sortedGroups = sortWarehouseGroups(builtGroups, selectedSort)
+                    rawGroups = sortedGroups
 
                     val currentBoxCode = selectedGroup?.boxCode
                     selectedGroup = if (currentBoxCode != null) {
-                        builtGroups.firstOrNull { it.boxCode == currentBoxCode }
+                        sortedGroups.firstOrNull { it.boxCode == currentBoxCode }
                     } else {
                         null
                     }
@@ -175,6 +205,38 @@ fun WarehouseScreen(
 
             OutlinedButton(onClick = { loadProducts() }) {
                 Text("Обновить")
+            }
+        }
+
+        // Сортировка: От A до Z, От Z до A
+        ExposedDropdownMenuBox(
+            expanded = sortDropdownExpanded,
+            onExpandedChange = { sortDropdownExpanded = !sortDropdownExpanded },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OutlinedTextField(
+                value = selectedSort.label,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Сортировка") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sortDropdownExpanded) },
+                modifier = Modifier
+                    .menuAnchor()
+                    .fillMaxWidth()
+            )
+            ExposedDropdownMenu(
+                expanded = sortDropdownExpanded,
+                onDismissRequest = { sortDropdownExpanded = false }
+            ) {
+                WarehouseSortOption.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.label) },
+                        onClick = {
+                            selectedSort = option
+                            sortDropdownExpanded = false
+                        }
+                    )
+                }
             }
         }
 
@@ -250,7 +312,7 @@ fun WarehouseScreen(
         }
     }
 
-    // Dialog for selecting a specific unit within a group by box code
+    // Диалог выбора конкретной единицы внутри группы по коду коробки
     val activeGroup = selectedGroup
     if (activeGroup != null && selectedProduct == null) {
         AlertDialog(
@@ -287,7 +349,7 @@ fun WarehouseScreen(
         )
     }
 
-    // Detailed screen of a specific product in the form of a dialog
+    // Детальный экран конкретного товара в виде диалога
     val product = selectedProduct
     if (product != null && !showDeleteConfirmation) {
         AlertDialog(
@@ -356,7 +418,7 @@ fun WarehouseScreen(
         )
     }
 
-    // Delete confirmation dialog
+    // Диалог подтверждения удаления
     if (product != null && showDeleteConfirmation) {
         AlertDialog(
             onDismissRequest = { if (!isDeleting) showDeleteConfirmation = false },
