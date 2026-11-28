@@ -43,35 +43,48 @@ class WarehouseRepository(
         carBrand: String,
         characteristics: String,
         rack: Int,
-        shelf: Int
+        shelf: Int,
+        quantity: Int = 1
     ): Result<Unit> {
         return try {
             val cleanBoxCode = boxCode.trim()
             if (cleanBoxCode.isEmpty()) {
                 return Result.failure(IllegalArgumentException("Код коробки обязателен"))
             }
+            if (quantity <= 0) {
+                return Result.failure(IllegalArgumentException("Количество должно быть больше 0"))
+            }
 
             val cleanCarBrand = if (carBrand == "Не указано") "" else carBrand.trim()
-            val collection = productsCollection ?: return Result.failure(IllegalStateException("Firestore не доступен"))
-            val docRef = collection.document()
+            val collection = productsCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            val db = firestore
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
 
-            val data = hashMapOf(
-                "boxCode" to cleanBoxCode,
-                "boxCodeLower" to cleanBoxCode.lowercase(),
-                "detailCode" to detailCode.trim(),
-                "detailCodeLower" to detailCode.trim().lowercase(),
-                "manufacturer" to manufacturer.trim(),
-                "manufacturerLower" to manufacturer.trim().lowercase(),
-                "carBrand" to cleanCarBrand,
-                "carBrandLower" to cleanCarBrand.lowercase(),
-                "characteristics" to characteristics.trim(),
-                "rack" to rack,
-                "shelf" to shelf,
-                "status" to Product.STATUS_IN_STOCK,
-                "searchKeywords" to buildKeywords(cleanBoxCode, detailCode, manufacturer, cleanCarBrand)
-            )
+            val keywords = buildKeywords(cleanBoxCode, detailCode, manufacturer, cleanCarBrand)
+            val batch = db.batch()
 
-            docRef.set(data).await()
+            repeat(quantity) {
+                val docRef = collection.document()
+                val data = hashMapOf(
+                    "boxCode" to cleanBoxCode,
+                    "boxCodeLower" to cleanBoxCode.lowercase(),
+                    "detailCode" to detailCode.trim(),
+                    "detailCodeLower" to detailCode.trim().lowercase(),
+                    "manufacturer" to manufacturer.trim(),
+                    "manufacturerLower" to manufacturer.trim().lowercase(),
+                    "carBrand" to cleanCarBrand,
+                    "carBrandLower" to cleanCarBrand.lowercase(),
+                    "characteristics" to characteristics.trim(),
+                    "rack" to rack,
+                    "shelf" to shelf,
+                    "status" to Product.STATUS_IN_STOCK,
+                    "searchKeywords" to keywords
+                )
+                batch.set(docRef, data)
+            }
+
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -132,7 +145,8 @@ class WarehouseRepository(
 
     suspend fun markAsUsed(productId: String): Result<Unit> {
         return try {
-            val collection = productsCollection ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            val collection = productsCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
             collection.document(productId)
                 .update("status", Product.STATUS_TO_ORDER)
                 .await()
@@ -144,7 +158,8 @@ class WarehouseRepository(
 
     suspend fun deleteProduct(productId: String): Result<Unit> {
         return try {
-            val collection = productsCollection ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            val collection = productsCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
             collection.document(productId)
                 .delete()
                 .await()
@@ -184,8 +199,10 @@ class WarehouseRepository(
 
     suspend fun markAsOrderedByBoxCode(boxCode: String): Result<Unit> {
         return try {
-            val collection = productsCollection ?: return Result.failure(IllegalStateException("Firestore не доступен"))
-            val db = firestore ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            val collection = productsCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            val db = firestore
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
 
             val snapshot = collection
                 .whereEqualTo("status", Product.STATUS_TO_ORDER)
