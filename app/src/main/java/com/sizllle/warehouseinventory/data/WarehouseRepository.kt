@@ -1,10 +1,7 @@
 package com.sizllle.warehouseinventory.data
 
-import android.net.wifi.aware.Characteristics
 import com.sizllle.warehouseinventory.model.Product
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.FirebaseFirestoreSettings
-import com.google.firebase.firestore.PersistentCacheSettings
 import kotlinx.coroutines.tasks.await
 
 enum class SearchField(val label: String) {
@@ -138,6 +135,18 @@ class WarehouseRepository(
             val collection = productsCollection ?: return Result.failure(IllegalStateException("Firestore не доступен"))
             collection.document(productId)
                 .update("status", Product.STATUS_TO_ORDER)
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteProduct(productId: String): Result<Unit> {
+        return try {
+            val collection = productsCollection ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            collection.document(productId)
+                .delete()
                 .await()
             Result.success(Unit)
         } catch (e: Exception) {

@@ -59,6 +59,8 @@ fun WarehouseScreen(
 
     var selectedProduct by remember { mutableStateOf<Product?>(null) }
     var isMarkingUsed by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
 
     fun loadProducts() {
         scope.launch {
@@ -160,7 +162,10 @@ fun WarehouseScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedProduct = item }
+                            .clickable {
+                                showDeleteConfirmation = false
+                                selectedProduct = item
+                            }
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
@@ -186,11 +191,11 @@ fun WarehouseScreen(
         }
     }
 
-    // Детальный экран товара в виде диалога
+    // Detailed product screen in the form of a dialogue
     val product = selectedProduct
-    if (product != null) {
+    if (product != null && !showDeleteConfirmation) {
         AlertDialog(
-            onDismissRequest = { if (!isMarkingUsed) selectedProduct = null },
+            onDismissRequest = { if (!isMarkingUsed && !isDeleting) selectedProduct = null },
             title = { Text("Карточка товара") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -201,6 +206,19 @@ fun WarehouseScreen(
                     Text("Локация: Стеллаж ${product.rack} — Полка ${product.shelf}")
                     if (product.characteristics.isNotBlank()) {
                         Text("Характеристики:\n${product.characteristics}")
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = { showDeleteConfirmation = true },
+                        enabled = !isMarkingUsed && !isDeleting,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Удалить")
                     }
                 }
             },
@@ -222,7 +240,7 @@ fun WarehouseScreen(
                                 }
                         }
                     },
-                    enabled = !isMarkingUsed,
+                    enabled = !isMarkingUsed && !isDeleting,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
                     )
@@ -233,9 +251,58 @@ fun WarehouseScreen(
             dismissButton = {
                 OutlinedButton(
                     onClick = { selectedProduct = null },
-                    enabled = !isMarkingUsed
+                    enabled = !isMarkingUsed && !isDeleting
                 ) {
                     Text("Закрыть")
+                }
+            }
+        )
+    }
+
+    // Delete confirmation dialog
+    if (product != null && showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { if (!isDeleting) showDeleteConfirmation = false },
+            title = { Text("Удалить товар?") },
+            text = {
+                Text(
+                    "Вы точно хотите безвозвратно удалить товар «${product.boxCode}» " +
+                            "(Стеллаж ${product.rack} — Полка ${product.shelf})?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isDeleting = true
+                        scope.launch {
+                            repository.deleteProduct(product.id)
+                                .onSuccess {
+                                    isDeleting = false
+                                    showDeleteConfirmation = false
+                                    selectedProduct = null
+                                    loadProducts()
+                                }
+                                .onFailure {
+                                    isDeleting = false
+                                    showDeleteConfirmation = false
+                                    errorText = it.localizedMessage ?: "Ошибка удаления"
+                                }
+                        }
+                    },
+                    enabled = !isDeleting,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text(if (isDeleting) "Удаление..." else "Да, удалить")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showDeleteConfirmation = false },
+                    enabled = !isDeleting
+                ) {
+                    Text("Отмена")
                 }
             }
         )
