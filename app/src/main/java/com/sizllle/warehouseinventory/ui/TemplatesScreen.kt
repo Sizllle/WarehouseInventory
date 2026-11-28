@@ -147,7 +147,8 @@ fun TemplatesScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Деталь: ${tpl.detailCode.ifBlank { "—" }} • ${tpl.manufacturer.ifBlank { "Производитель не указан" }}",
+                                text = "Деталь: ${tpl.detailCode.ifBlank { "—" }}" +
+                                        if (tpl.productType.isNotBlank()) " • ${tpl.productType}" else "",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Spacer(modifier = Modifier.height(4.dp))
@@ -163,7 +164,7 @@ fun TemplatesScreen(
         }
     }
 
-    // Полная информация о шаблоне при нажатии на карточку
+    // Full information about the template when clicking on the card
     val selected = detailTemplate
     if (selected != null) {
         AlertDialog(
@@ -173,6 +174,7 @@ fun TemplatesScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Код товара: ${selected.boxCode}", fontWeight = FontWeight.Bold)
                     Text("Код детали: ${selected.detailCode.ifBlank { "Не указан" }}")
+                    Text("Тип товара: ${selected.productType.ifBlank { "Не указан" }}")
                     Text("Производитель: ${selected.manufacturer.ifBlank { "Не указан" }}")
                     Text("Марка машины: ${selected.carBrand.ifBlank { "Не указана" }}")
                     Text("Стеллаж и полка: Стеллаж ${selected.defaultRack} — Полка ${selected.defaultShelf}")
@@ -220,11 +222,17 @@ fun TemplatesScreen(
         )
     }
 
-    // Диалог создания или редактирования шаблона
+    // Dialog for creating or editing a template
     if (isCreatingNew || editingTemplate != null) {
         val current = editingTemplate
         var boxCode by remember(current, isCreatingNew) { mutableStateOf(current?.boxCode.orEmpty()) }
         var detailCode by remember(current, isCreatingNew) { mutableStateOf(current?.detailCode.orEmpty()) }
+        var productType by remember(current, isCreatingNew) {
+            mutableStateOf(
+                current?.productType?.takeIf { it.isNotBlank() } ?: Product.PRODUCT_TYPES.first()
+            )
+        }
+        var productTypeExpanded by remember { mutableStateOf(false) }
         var manufacturer by remember(current, isCreatingNew) { mutableStateOf(current?.manufacturer.orEmpty()) }
         var carBrand by remember(current, isCreatingNew) {
             mutableStateOf(
@@ -269,6 +277,35 @@ fun TemplatesScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    ExposedDropdownMenuBox(
+                        expanded = productTypeExpanded,
+                        onExpandedChange = { productTypeExpanded = !productTypeExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = productType,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Тип товара") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = productTypeExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = productTypeExpanded,
+                            onDismissRequest = { productTypeExpanded = false }
+                        ) {
+                            Product.PRODUCT_TYPES.forEach { typeOption ->
+                                DropdownMenuItem(
+                                    text = { Text(typeOption) },
+                                    onClick = {
+                                        productType = typeOption
+                                        productTypeExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = manufacturer,
                         onValueChange = { manufacturer = it },
@@ -400,6 +437,7 @@ fun TemplatesScreen(
                                 repository.createTemplate(
                                     boxCode = boxCode,
                                     detailCode = detailCode,
+                                    productType = productType,
                                     manufacturer = manufacturer,
                                     carBrand = carBrand,
                                     characteristics = characteristics,
@@ -411,6 +449,7 @@ fun TemplatesScreen(
                                     current.copy(
                                         boxCode = boxCode.trim(),
                                         detailCode = detailCode.trim(),
+                                        productType = if (productType == "Не указано") "" else productType.trim(),
                                         manufacturer = manufacturer.trim(),
                                         carBrand = if (carBrand == "Не указано") "" else carBrand.trim(),
                                         characteristics = characteristics.trim(),
@@ -450,7 +489,7 @@ fun TemplatesScreen(
         )
     }
 
-    // Подтверждение удаления шаблона
+    // Template deletion confirmation
     val toDelete = deleteTarget
     if (toDelete != null) {
         AlertDialog(

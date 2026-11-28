@@ -1,7 +1,7 @@
 package com.sizllle.warehouseinventory.data
 
-import com.sizllle.warehouseinventory.model.Product
 import com.google.firebase.firestore.FirebaseFirestore
+import com.sizllle.warehouseinventory.model.Product
 import com.sizllle.warehouseinventory.model.ProductTemplate
 import kotlinx.coroutines.tasks.await
 
@@ -9,6 +9,7 @@ enum class SearchField(val label: String) {
     ALL("Все поля"),
     BOX_CODE("Код коробки"),
     DETAIL_CODE("Код детали"),
+    PRODUCT_TYPE("Тип товара"),
     MANUFACTURER("Производитель"),
     CAR_BRAND("Марка машины")
 }
@@ -28,13 +29,19 @@ class WarehouseRepository(
     private val templatesCollection
         get() = firestore?.collection("product_templates")
 
+    private fun normalizeProductType(productType: String): String {
+        val trimmed = productType.trim()
+        return if (trimmed.isEmpty() || trimmed.equals("не указано", ignoreCase = true)) "" else trimmed
+    }
+
     private fun buildKeywords(
         boxCode: String,
         detailCode: String,
+        productType: String,
         manufacturer: String,
         carBrand: String
     ): List<String> {
-        return listOf(boxCode, detailCode, manufacturer, carBrand)
+        return listOf(boxCode, detailCode, productType, manufacturer, carBrand)
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() && it != "не указано" }
             .distinct()
@@ -43,6 +50,7 @@ class WarehouseRepository(
     suspend fun addProduct(
         boxCode: String,
         detailCode: String,
+        productType: String,
         manufacturer: String,
         carBrand: String,
         characteristics: String,
@@ -59,13 +67,20 @@ class WarehouseRepository(
                 return Result.failure(IllegalArgumentException("Количество должно быть больше 0"))
             }
 
+            val cleanProductType = normalizeProductType(productType)
             val cleanCarBrand = if (carBrand == "Не указано") "" else carBrand.trim()
             val collection = productsCollection
                 ?: return Result.failure(IllegalStateException("Firestore не доступен"))
             val db = firestore
                 ?: return Result.failure(IllegalStateException("Firestore не доступен"))
 
-            val keywords = buildKeywords(cleanBoxCode, detailCode, manufacturer, cleanCarBrand)
+            val keywords = buildKeywords(
+                boxCode = cleanBoxCode,
+                detailCode = detailCode,
+                productType = cleanProductType,
+                manufacturer = manufacturer,
+                carBrand = cleanCarBrand
+            )
             val batch = db.batch()
 
             repeat(quantity) {
@@ -75,6 +90,8 @@ class WarehouseRepository(
                     "boxCodeLower" to cleanBoxCode.lowercase(),
                     "detailCode" to detailCode.trim(),
                     "detailCodeLower" to detailCode.trim().lowercase(),
+                    "productType" to cleanProductType,
+                    "productTypeLower" to cleanProductType.lowercase(),
                     "manufacturer" to manufacturer.trim(),
                     "manufacturerLower" to manufacturer.trim().lowercase(),
                     "carBrand" to cleanCarBrand,
@@ -111,6 +128,7 @@ class WarehouseRepository(
                     id = doc.id,
                     boxCode = doc.getString("boxCode").orEmpty(),
                     detailCode = doc.getString("detailCode").orEmpty(),
+                    productType = doc.getString("productType").orEmpty(),
                     manufacturer = doc.getString("manufacturer").orEmpty(),
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
@@ -130,12 +148,14 @@ class WarehouseRepository(
                     SearchField.ALL -> listOf(
                         item.boxCode,
                         item.detailCode,
+                        item.productType,
                         item.manufacturer,
                         item.carBrand
                     ).any { it.lowercase().contains(q) }
 
                     SearchField.BOX_CODE -> item.boxCode.lowercase().contains(q)
                     SearchField.DETAIL_CODE -> item.detailCode.lowercase().contains(q)
+                    SearchField.PRODUCT_TYPE -> item.productType.lowercase().contains(q)
                     SearchField.MANUFACTURER -> item.manufacturer.lowercase().contains(q)
                     SearchField.CAR_BRAND -> item.carBrand.lowercase().contains(q)
                 }
@@ -186,6 +206,7 @@ class WarehouseRepository(
                     id = doc.id,
                     boxCode = doc.getString("boxCode").orEmpty(),
                     detailCode = doc.getString("detailCode").orEmpty(),
+                    productType = doc.getString("productType").orEmpty(),
                     manufacturer = doc.getString("manufacturer").orEmpty(),
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
@@ -237,6 +258,7 @@ class WarehouseRepository(
                     id = doc.id,
                     boxCode = doc.getString("boxCode").orEmpty(),
                     detailCode = doc.getString("detailCode").orEmpty(),
+                    productType = doc.getString("productType").orEmpty(),
                     manufacturer = doc.getString("manufacturer").orEmpty(),
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
@@ -268,6 +290,7 @@ class WarehouseRepository(
                     id = doc.id,
                     boxCode = doc.getString("boxCode").orEmpty(),
                     detailCode = doc.getString("detailCode").orEmpty(),
+                    productType = doc.getString("productType").orEmpty(),
                     manufacturer = doc.getString("manufacturer").orEmpty(),
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
@@ -283,6 +306,7 @@ class WarehouseRepository(
     suspend fun createTemplate(
         boxCode: String,
         detailCode: String,
+        productType: String,
         manufacturer: String,
         carBrand: String,
         characteristics: String,
@@ -310,12 +334,14 @@ class WarehouseRepository(
                 )
             }
 
+            val cleanProductType = normalizeProductType(productType)
             val cleanCarBrand = if (carBrand == "Не указано") "" else carBrand.trim()
             val docRef = collection.document()
             val data = hashMapOf(
                 "boxCode" to cleanBoxCode,
                 "boxCodeLower" to cleanBoxCode.lowercase(),
                 "detailCode" to detailCode.trim(),
+                "productType" to cleanProductType,
                 "manufacturer" to manufacturer.trim(),
                 "carBrand" to cleanCarBrand,
                 "characteristics" to characteristics.trim(),
@@ -342,7 +368,6 @@ class WarehouseRepository(
             val collection = templatesCollection
                 ?: return Result.failure(IllegalStateException("Firestore не доступен"))
 
-            // Checking if the new product code is already used by another template
             val duplicateSnapshot = collection
                 .whereEqualTo("boxCodeLower", cleanBoxCode.lowercase())
                 .get()
@@ -355,11 +380,13 @@ class WarehouseRepository(
                 )
             }
 
+            val cleanProductType = normalizeProductType(template.productType)
             val cleanCarBrand = if (template.carBrand == "Не указано") "" else template.carBrand.trim()
             val data = hashMapOf(
                 "boxCode" to cleanBoxCode,
                 "boxCodeLower" to cleanBoxCode.lowercase(),
                 "detailCode" to template.detailCode.trim(),
+                "productType" to cleanProductType,
                 "manufacturer" to template.manufacturer.trim(),
                 "carBrand" to cleanCarBrand,
                 "characteristics" to template.characteristics.trim(),

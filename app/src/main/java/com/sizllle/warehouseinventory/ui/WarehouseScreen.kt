@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
 data class WarehouseBoxGroup(
     val boxCode: String,
     val detailCode: String,
+    val productType: String,
     val items: List<Product>
 ) {
     val count: Int
@@ -91,9 +92,14 @@ fun WarehouseScreen(
                                 .firstOrNull { it.detailCode.isNotBlank() }
                                 ?.detailCode
                                 .orEmpty()
+                            val firstType = boxItems
+                                .firstOrNull { it.productType.isNotBlank() }
+                                ?.productType
+                                .orEmpty()
                             WarehouseBoxGroup(
                                 boxCode = boxCode,
                                 detailCode = firstDetail,
+                                productType = firstType,
                                 items = boxItems
                             )
                         }
@@ -101,7 +107,6 @@ fun WarehouseScreen(
 
                     groups = builtGroups
 
-                    // Обновляем открытую группу, если в ней списали или удалили единицу
                     val currentBoxCode = selectedGroup?.boxCode
                     selectedGroup = if (currentBoxCode != null) {
                         builtGroups.firstOrNull { it.boxCode == currentBoxCode }
@@ -228,7 +233,8 @@ fun WarehouseScreen(
                                 )
                             }
                             Text(
-                                text = "Деталь: ${group.detailCode.ifBlank { "—" }}",
+                                text = "Деталь: ${group.detailCode.ifBlank { "—" }}" +
+                                        if (group.productType.isNotBlank()) " • ${group.productType}" else "",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Spacer(modifier = Modifier.height(4.dp))
@@ -244,7 +250,7 @@ fun WarehouseScreen(
         }
     }
 
-    // Диалог выбора конкретной единицы внутри группы по коду коробки
+    // Dialog for selecting a specific unit within a group by box code
     val activeGroup = selectedGroup
     if (activeGroup != null && selectedProduct == null) {
         AlertDialog(
@@ -281,7 +287,7 @@ fun WarehouseScreen(
         )
     }
 
-    // Детальный экран конкретного товара в виде диалога
+    // Detailed screen of a specific product in the form of a dialog
     val product = selectedProduct
     if (product != null && !showDeleteConfirmation) {
         AlertDialog(
@@ -291,6 +297,7 @@ fun WarehouseScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Код коробки: ${product.boxCode}", fontWeight = FontWeight.Bold)
                     Text("Код детали: ${product.detailCode.ifBlank { "Не указан" }}")
+                    Text("Тип товара: ${product.productType.ifBlank { "Не указан" }}")
                     Text("Производитель: ${product.manufacturer.ifBlank { "Не указан" }}")
                     Text("Марка машины: ${product.carBrand.ifBlank { "Не указана" }}")
                     Text("Локация: Стеллаж ${product.rack} — Полка ${product.shelf}")
@@ -349,7 +356,7 @@ fun WarehouseScreen(
         )
     }
 
-    // Диалог подтверждения удаления
+    // Delete confirmation dialog
     if (product != null && showDeleteConfirmation) {
         AlertDialog(
             onDismissRequest = { if (!isDeleting) showDeleteConfirmation = false },

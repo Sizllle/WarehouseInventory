@@ -51,6 +51,8 @@ fun AddProductScreen(
 
     var boxCode by remember { mutableStateOf("") }
     var detailCode by remember { mutableStateOf("") }
+    var productType by remember { mutableStateOf(Product.PRODUCT_TYPES.first()) }
+    var productTypeExpanded by remember { mutableStateOf(false) }
     var manufacturer by remember { mutableStateOf("") }
     var carBrand by remember { mutableStateOf(Product.CAR_BRANDS.first()) }
     var carBrandExpanded by remember { mutableStateOf(false) }
@@ -75,7 +77,7 @@ fun AddProductScreen(
 
     val parsedQuantity = quantityText.toIntOrNull() ?: 0
 
-    // Проверяем наличие шаблона при изменении кода товара
+    // Checking for a template when changing the product code
     LaunchedEffect(boxCode) {
         val trimmed = boxCode.trim()
         if (trimmed.isEmpty()) {
@@ -126,7 +128,7 @@ fun AddProductScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Ненавязчивое предложение заполнить поля из шаблона
+        // A subtle suggestion to fill in the fields from the template
         val tpl = matchedTemplate
         if (tpl != null) {
             Card(
@@ -152,6 +154,8 @@ fun AddProductScreen(
                             onClick = {
                                 boxCode = tpl.boxCode
                                 detailCode = tpl.detailCode
+                                productType = tpl.productType.takeIf { it.isNotBlank() }
+                                    ?: Product.PRODUCT_TYPES.first()
                                 manufacturer = tpl.manufacturer
                                 carBrand = tpl.carBrand.takeIf { it.isNotBlank() }
                                     ?: Product.CAR_BRANDS.first()
@@ -188,6 +192,37 @@ fun AddProductScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+
+        // Dropdown list of product type
+        ExposedDropdownMenuBox(
+            expanded = productTypeExpanded,
+            onExpandedChange = { productTypeExpanded = !productTypeExpanded }
+        ) {
+            OutlinedTextField(
+                value = productType,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Тип товара") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = productTypeExpanded) },
+                modifier = Modifier
+                    .menuAnchor()
+                    .fillMaxWidth()
+            )
+            ExposedDropdownMenu(
+                expanded = productTypeExpanded,
+                onDismissRequest = { productTypeExpanded = false }
+            ) {
+                Product.PRODUCT_TYPES.forEach { typeOption ->
+                    DropdownMenuItem(
+                        text = { Text(typeOption) },
+                        onClick = {
+                            productType = typeOption
+                            productTypeExpanded = false
+                        }
+                    )
+                }
+            }
+        }
 
         OutlinedTextField(
             value = manufacturer,
@@ -378,6 +413,7 @@ fun AddProductScreen(
                     val result = repository.addProduct(
                         boxCode = boxCode,
                         detailCode = detailCode,
+                        productType = productType,
                         manufacturer = manufacturer,
                         carBrand = carBrand,
                         characteristics = characteristics,
@@ -389,6 +425,7 @@ fun AddProductScreen(
                     result.onSuccess {
                         boxCode = ""
                         detailCode = ""
+                        productType = Product.PRODUCT_TYPES.first()
                         manufacturer = ""
                         carBrand = Product.CAR_BRANDS.first()
                         characteristics = ""
@@ -430,6 +467,7 @@ fun AddProductScreen(
                     val result = repository.createTemplate(
                         boxCode = boxCode,
                         detailCode = detailCode,
+                        productType = productType,
                         manufacturer = manufacturer,
                         carBrand = carBrand,
                         characteristics = characteristics,
