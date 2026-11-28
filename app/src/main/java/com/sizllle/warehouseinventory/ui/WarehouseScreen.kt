@@ -41,6 +41,21 @@ import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.Product
 import kotlinx.coroutines.launch
 
+data class WarehouseBoxGroup(
+    val boxCode: String,
+    val detailCode: String,
+    val items: List<Product>
+) {
+    val count: Int
+        get() = items.size
+
+    val locationsSummary: String
+        get() = items
+            .map { "Ст.${it.rack} / П.${it.shelf}" }
+            .distinct()
+            .joinToString(", ")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WarehouseScreen(
@@ -53,10 +68,11 @@ fun WarehouseScreen(
     var selectedField by remember { mutableStateOf(SearchField.BOX_CODE) }
     var fieldDropdownExpanded by remember { mutableStateOf(false) }
 
-    var products by remember { mutableStateOf<List<Product>>(emptyList()) }
+    var groups by remember { mutableStateOf<List<WarehouseBoxGroup>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
+    var selectedGroup by remember { mutableStateOf<WarehouseBoxGroup?>(null) }
     var selectedProduct by remember { mutableStateOf<Product?>(null) }
     var isMarkingUsed by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
@@ -67,7 +83,32 @@ fun WarehouseScreen(
             isLoading = true
             errorText = null
             repository.getInStockProducts(query = query, searchField = selectedField)
-                .onSuccess { products = it }
+                .onSuccess { list ->
+                    val builtGroups = list
+                        .groupBy { it.boxCode }
+                        .map { (boxCode, boxItems) ->
+                            val firstDetail = boxItems
+                                .firstOrNull { it.detailCode.isNotBlank() }
+                                ?.detailCode
+                                .orEmpty()
+                            WarehouseBoxGroup(
+                                boxCode = boxCode,
+                                detailCode = firstDetail,
+                                items = boxItems
+                            )
+                        }
+                        .sortedBy { it.boxCode.lowercase() }
+
+                    groups = builtGroups
+
+                    // Обновляем открытую группу, если в ней списали или удалили единицу
+                    val currentBoxCode = selectedGroup?.boxCode
+                    selectedGroup = if (currentBoxCode != null) {
+                        builtGroups.firstOrNull { it.boxCode == currentBoxCode }
+                    } else {
+                        null
+                    }
+                }
                 .onFailure { errorText = it.localizedMessage ?: "Ошибка загрузки" }
             isLoading = false
         }
@@ -146,7 +187,7 @@ fun WarehouseScreen(
             ) {
                 CircularProgressIndicator()
             }
-        } else if (products.isEmpty()) {
+        } else if (groups.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -158,31 +199,43 @@ fun WarehouseScreen(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(products, key = { it.id }) { item ->
+                items(groups, key = { it.boxCode }) { group ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
                                 showDeleteConfirmation = false
-                                selectedProduct = item
+                                selectedProduct = null
+                                selectedGroup = group
                             }
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Коробка: ${group.boxCode}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "В наличии ${group.count} шт.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                             Text(
-                                text = "Коробка: ${item.boxCode}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Деталь: ${item.detailCode.ifBlank { "—" }}",
+                                text = "Деталь: ${group.detailCode.ifBlank { "—" }}",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Стеллаж ${item.rack} — Полка ${item.shelf}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
+                                text = "Локации: ${group.locationsSummary}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -191,7 +244,44 @@ fun WarehouseScreen(
         }
     }
 
-    // Detailed product screen in the form of a dialogue
+    // Диалог выбора конкретной единицы внутри группы по коду коробки
+    val activeGroup = selectedGroup
+    if (activeGroup != null && selectedProduct == null) {
+        AlertDialog(
+            onDismissRequest = { selectedGroup = null },
+            title = { Text("Коробка ${activeGroup.boxCode} (${activeGroup.count} шт.)") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Выберите экземпляр для просмотра или списания:",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    activeGroup.items.forEachIndexed { index, unit ->
+                        OutlinedButton(
+                            onClick = {
+                                showDeleteConfirmation = false
+                                selectedProduct = unit
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "#${index + 1} • Стеллаж ${unit.rack} — Полка ${unit.shelf}" +
+                                        if (unit.detailCode.isNotBlank()) " • ${unit.detailCode}" else ""
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                OutlinedButton(onClick = { selectedGroup = null }) {
+                    Text("Закрыть")
+                }
+            }
+        )
+    }
+
+    // Детальный экран конкретного товара в виде диалога
     val product = selectedProduct
     if (product != null && !showDeleteConfirmation) {
         AlertDialog(
@@ -259,7 +349,7 @@ fun WarehouseScreen(
         )
     }
 
-    // Delete confirmation dialog
+    // Диалог подтверждения удаления
     if (product != null && showDeleteConfirmation) {
         AlertDialog(
             onDismissRequest = { if (!isDeleting) showDeleteConfirmation = false },
