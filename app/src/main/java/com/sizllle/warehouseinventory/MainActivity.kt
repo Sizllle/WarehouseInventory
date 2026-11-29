@@ -1,12 +1,14 @@
 package com.sizllle.warehouseinventory
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -23,15 +25,23 @@ import com.sizllle.warehouseinventory.ui.AddProductScreen
 import com.sizllle.warehouseinventory.ui.OrdersScreen
 import com.sizllle.warehouseinventory.ui.TemplatesScreen
 import com.sizllle.warehouseinventory.ui.WarehouseScreen
+import com.sizllle.warehouseinventory.ui.theme.WarehouseInventoryTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Use SystemBarStyle.auto to automatically adapt system bar icons (clock, battery, nav buttons)
+        // to have dark text/icons on light backgrounds and light text/icons on dark backgrounds.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+        )
+
         val repository = WarehouseRepository()
 
         setContent {
-            MaterialTheme {
+            WarehouseInventoryTheme {
                 var selectedTab by remember { mutableIntStateOf(0) }
                 var refreshCounter by remember { mutableIntStateOf(0) }
                 var showTemplatesScreen by remember { mutableStateOf(false) }
