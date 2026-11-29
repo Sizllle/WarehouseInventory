@@ -191,6 +191,52 @@ class WarehouseRepository(
         }
     }
 
+    suspend fun returnToStock(productId: String): Result<Unit> {
+        return try {
+            val collection = productsCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            collection.document(productId)
+                .update("status", Product.STATUS_IN_STOCK)
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun returnToStockByBoxCode(boxCode: String, count: Int? = null): Result<Unit> {
+        return try {
+            val collection = productsCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            val db = firestore
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+
+            val snapshot = collection
+                .whereEqualTo("status", Product.STATUS_TO_ORDER)
+                .whereEqualTo("boxCode", boxCode)
+                .get()
+                .await()
+
+            val targetDocs = if (count != null) {
+                snapshot.documents.take(count.coerceAtLeast(0))
+            } else {
+                snapshot.documents
+            }
+
+            if (targetDocs.isEmpty()) return Result.success(Unit)
+
+            val batch = db.batch()
+            for (doc in targetDocs) {
+                batch.update(doc.reference, "status", Product.STATUS_IN_STOCK)
+            }
+            batch.commit().await()
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteProduct(productId: String): Result<Unit> {
         return try {
             val collection = productsCollection

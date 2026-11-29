@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +48,7 @@ fun OrdersScreen(
     var orderItems by remember { mutableStateOf<List<OrderGroupItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var busyBoxCode by remember { mutableStateOf<String?>(null) }
+    var returnDialogGroup by remember { mutableStateOf<OrderGroupItem?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     fun loadOrders() {
@@ -57,7 +60,10 @@ fun OrdersScreen(
                     val grouped = list
                         .groupBy { it.boxCode }
                         .map { (boxCode, itemsInGroup) ->
-                            val firstDetail = itemsInGroup.firstOrNull { it.detailCode.isNotBlank() }?.detailCode.orEmpty()
+                            val firstDetail = itemsInGroup
+                                .firstOrNull { it.detailCode.isNotBlank() }
+                                ?.detailCode
+                                .orEmpty()
                             OrderGroupItem(
                                 boxCode = boxCode,
                                 detailCode = firstDetail,
@@ -71,6 +77,23 @@ fun OrdersScreen(
                     errorText = it.localizedMessage ?: "Ошибка загрузки списка закупок"
                 }
             isLoading = false
+        }
+    }
+
+    fun returnItemsToStock(boxCode: String, countToReturn: Int?) {
+        busyBoxCode = boxCode
+        scope.launch {
+            repository.returnToStockByBoxCode(boxCode = boxCode, count = countToReturn)
+                .onSuccess {
+                    busyBoxCode = null
+                    returnDialogGroup = null
+                    loadOrders()
+                }
+                .onFailure {
+                    busyBoxCode = null
+                    returnDialogGroup = null
+                    errorText = it.localizedMessage ?: "Ошибка возврата на склад"
+                }
         }
     }
 
@@ -142,29 +165,87 @@ fun OrdersScreen(
                                 )
                             }
 
-                            Button(
-                                onClick = {
-                                    busyBoxCode = group.boxCode
-                                    scope.launch {
-                                        repository.markAsOrderedByBoxCode(group.boxCode)
-                                            .onSuccess {
-                                                busyBoxCode = null
-                                                loadOrders()
-                                            }
-                                            .onFailure {
-                                                busyBoxCode = null
-                                                errorText = it.localizedMessage ?: "Ошибка удаления"
-                                            }
-                                    }
-                                },
-                                enabled = busyBoxCode == null
-                            ) {
-                                Text(if (busyBoxCode == group.boxCode) "..." else "Заказал")
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Button(
+                                    onClick = {
+                                        busyBoxCode = group.boxCode
+                                        scope.launch {
+                                            repository.markAsOrderedByBoxCode(group.boxCode)
+                                                .onSuccess {
+                                                    busyBoxCode = null
+                                                    loadOrders()
+                                                }
+                                                .onFailure {
+                                                    busyBoxCode = null
+                                                    errorText = it.localizedMessage ?: "Ошибка удаления"
+                                                }
+                                        }
+                                    },
+                                    enabled = busyBoxCode == null
+                                ) {
+                                    Text(if (busyBoxCode == group.boxCode) "..." else "Заказал")
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        if (group.count == 1) {
+                                            returnItemsToStock(group.boxCode, countToReturn = 1)
+                                        } else {
+                                            returnDialogGroup = group
+                                        }
+                                    },
+                                    enabled = busyBoxCode == null
+                                ) {
+                                    Text("Вернуть")
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    // Диалог выбора количества при возврате нескольких единиц на склад
+    val groupForReturn = returnDialogGroup
+    if (groupForReturn != null) {
+        AlertDialog(
+            onDismissRequest = { if (busyBoxCode == null) returnDialogGroup = null },
+            title = { Text("Вернуть на склад?") },
+            text = {
+                Text(
+                    "В закупках числится ${groupForReturn.count} шт. коробки «${groupForReturn.boxCode}». " +
+                            "Сколько вернуть обратно на склад?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        returnItemsToStock(groupForReturn.boxCode, countToReturn = groupForReturn.count)
+                    },
+                    enabled = busyBoxCode == null
+                ) {
+                    Text("Все (${groupForReturn.count} шт.)")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            returnItemsToStock(groupForReturn.boxCode, countToReturn = 1)
+                        },
+                        enabled = busyBoxCode == null
+                    ) {
+                        Text("1 шт.")
+                    }
+                    OutlinedButton(
+                        onClick = { returnDialogGroup = null },
+                        enabled = busyBoxCode == null
+                    ) {
+                        Text("Отмена")
+                    }
+                }
+            }
+        )
     }
 }
