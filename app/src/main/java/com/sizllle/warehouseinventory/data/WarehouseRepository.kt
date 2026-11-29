@@ -3,6 +3,9 @@ package com.sizllle.warehouseinventory.data
 import com.google.firebase.firestore.FirebaseFirestore
 import com.sizllle.warehouseinventory.model.Product
 import com.sizllle.warehouseinventory.model.ProductTemplate
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.tasks.await
 
 enum class SearchField(val label: String) {
@@ -32,6 +35,11 @@ class WarehouseRepository(
     private fun normalizeProductType(productType: String): String {
         val trimmed = productType.trim()
         return if (trimmed.isEmpty() || trimmed.equals("не указано", ignoreCase = true)) "" else trimmed
+    }
+
+    private fun formatCurrentDateTime(): String {
+        val formatter = SimpleDateFormat("HH:mm dd.MM.yyyy", Locale.getDefault())
+        return formatter.format(Date())
     }
 
     private fun buildKeywords(
@@ -69,6 +77,7 @@ class WarehouseRepository(
 
             val cleanProductType = normalizeProductType(productType)
             val cleanCarBrand = if (carBrand == "Не указано") "" else carBrand.trim()
+            val createdAtTimestamp = formatCurrentDateTime()
             val collection = productsCollection
                 ?: return Result.failure(IllegalStateException("Firestore не доступен"))
             val db = firestore
@@ -100,6 +109,7 @@ class WarehouseRepository(
                     "rack" to rack,
                     "shelf" to shelf,
                     "status" to Product.STATUS_IN_STOCK,
+                    "createdAt" to createdAtTimestamp,
                     "searchKeywords" to keywords
                 )
                 batch.set(docRef, data)
@@ -134,7 +144,8 @@ class WarehouseRepository(
                     characteristics = doc.getString("characteristics").orEmpty(),
                     rack = (doc.getLong("rack") ?: 1L).toInt(),
                     shelf = (doc.getLong("shelf") ?: 1L).toInt(),
-                    status = doc.getString("status") ?: Product.STATUS_IN_STOCK
+                    status = doc.getString("status") ?: Product.STATUS_IN_STOCK,
+                    createdAt = doc.getString("createdAt").orEmpty()
                 )
             }
 
@@ -212,7 +223,8 @@ class WarehouseRepository(
                     characteristics = doc.getString("characteristics").orEmpty(),
                     rack = (doc.getLong("rack") ?: 1L).toInt(),
                     shelf = (doc.getLong("shelf") ?: 1L).toInt(),
-                    status = doc.getString("status") ?: Product.STATUS_TO_ORDER
+                    status = doc.getString("status") ?: Product.STATUS_TO_ORDER,
+                    createdAt = doc.getString("createdAt").orEmpty()
                 )
             }
 

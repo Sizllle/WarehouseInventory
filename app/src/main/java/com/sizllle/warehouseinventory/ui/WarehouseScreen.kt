@@ -393,8 +393,8 @@ fun WarehouseScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "#${index + 1} • Стеллаж ${unit.rack} — Полка ${unit.shelf}" +
-                                        if (unit.detailCode.isNotBlank()) " • ${unit.detailCode}" else ""
+                                text = "#${index + 1} • Ст.${unit.rack}/П.${unit.shelf}" +
+                                        if (unit.createdAt.isNotBlank()) " • ${unit.createdAt}" else ""
                             )
                         }
                     }
@@ -423,6 +423,7 @@ fun WarehouseScreen(
                     Text("Производитель: ${product.manufacturer.ifBlank { "Не указан" }}")
                     Text("Марка машины: ${product.carBrand.ifBlank { "Не указана" }}")
                     Text("Локация: Стеллаж ${product.rack} — Полка ${product.shelf}")
+                    Text("Дата и время добавления: ${product.createdAt.ifBlank { "Не указано" }}")
                     if (product.characteristics.isNotBlank()) {
                         Text("Характеристики:\n${product.characteristics}")
                     }
