@@ -110,6 +110,7 @@ class WarehouseRepository(
                     "shelf" to shelf,
                     "status" to Product.STATUS_IN_STOCK,
                     "createdAt" to createdAtTimestamp,
+                    "usedAt" to "",
                     "searchKeywords" to keywords
                 )
                 batch.set(docRef, data)
@@ -145,7 +146,8 @@ class WarehouseRepository(
                     rack = (doc.getLong("rack") ?: 1L).toInt(),
                     shelf = (doc.getLong("shelf") ?: 1L).toInt(),
                     status = doc.getString("status") ?: Product.STATUS_IN_STOCK,
-                    createdAt = doc.getString("createdAt").orEmpty()
+                    createdAt = doc.getString("createdAt").orEmpty(),
+                    usedAt = doc.getString("usedAt").orEmpty()
                 )
             }
 
@@ -182,8 +184,14 @@ class WarehouseRepository(
         return try {
             val collection = productsCollection
                 ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            val usedAtTimestamp = formatCurrentDateTime()
             collection.document(productId)
-                .update("status", Product.STATUS_TO_ORDER)
+                .update(
+                    mapOf(
+                        "status" to Product.STATUS_TO_ORDER,
+                        "usedAt" to usedAtTimestamp
+                    )
+                )
                 .await()
             Result.success(Unit)
         } catch (e: Exception) {
@@ -196,7 +204,12 @@ class WarehouseRepository(
             val collection = productsCollection
                 ?: return Result.failure(IllegalStateException("Firestore не доступен"))
             collection.document(productId)
-                .update("status", Product.STATUS_IN_STOCK)
+                .update(
+                    mapOf(
+                        "status" to Product.STATUS_IN_STOCK,
+                        "usedAt" to ""
+                    )
+                )
                 .await()
             Result.success(Unit)
         } catch (e: Exception) {
@@ -227,7 +240,13 @@ class WarehouseRepository(
 
             val batch = db.batch()
             for (doc in targetDocs) {
-                batch.update(doc.reference, "status", Product.STATUS_IN_STOCK)
+                batch.update(
+                    doc.reference,
+                    mapOf(
+                        "status" to Product.STATUS_IN_STOCK,
+                        "usedAt" to ""
+                    )
+                )
             }
             batch.commit().await()
 
@@ -270,7 +289,8 @@ class WarehouseRepository(
                     rack = (doc.getLong("rack") ?: 1L).toInt(),
                     shelf = (doc.getLong("shelf") ?: 1L).toInt(),
                     status = doc.getString("status") ?: Product.STATUS_TO_ORDER,
-                    createdAt = doc.getString("createdAt").orEmpty()
+                    createdAt = doc.getString("createdAt").orEmpty(),
+                    usedAt = doc.getString("usedAt").orEmpty()
                 )
             }
 

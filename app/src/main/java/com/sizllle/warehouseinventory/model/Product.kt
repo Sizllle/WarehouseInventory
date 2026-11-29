@@ -12,6 +12,7 @@ data class Product(
     val shelf: Int = 1,
     val status: String = STATUS_IN_STOCK,
     val createdAt: String = "",
+    val usedAt: String = "",
     val searchKeywords: List<String> = emptyList()
     ) {
     companion object {

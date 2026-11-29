@@ -35,7 +35,8 @@ import kotlinx.coroutines.launch
 data class OrderGroupItem(
     val boxCode: String,
     val detailCode: String,
-    val count: Int
+    val count: Int,
+    val usedAtSummary: String
 )
 
 @Composable
@@ -64,10 +65,16 @@ fun OrdersScreen(
                                 .firstOrNull { it.detailCode.isNotBlank() }
                                 ?.detailCode
                                 .orEmpty()
+                            val usedDates = itemsInGroup
+                                .map { it.usedAt.trim() }
+                                .filter { it.isNotEmpty() }
+                                .distinct()
+                                .joinToString(", ")
                             OrderGroupItem(
                                 boxCode = boxCode,
                                 detailCode = firstDetail,
-                                count = itemsInGroup.size
+                                count = itemsInGroup.size,
+                                usedAtSummary = usedDates
                             )
                         }
                         .sortedBy { it.boxCode }
@@ -162,6 +169,11 @@ fun OrdersScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Использован: ${group.usedAtSummary.ifBlank { "Не указано" }}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
