@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.SearchField
 import com.sizllle.warehouseinventory.data.WarehouseRepository
@@ -53,6 +54,7 @@ data class WarehouseBoxGroup(
     val boxCode: String,
     val detailCode: String,
     val productType: String,
+    val note: String,
     val items: List<Product>
 ) {
     val count: Int
@@ -140,10 +142,15 @@ fun WarehouseScreen(
                     .firstOrNull { it.productType.isNotBlank() }
                     ?.productType
                     .orEmpty()
+                val firstNote = boxItems
+                    .firstOrNull { it.note.isNotBlank() }
+                    ?.note
+                    .orEmpty()
                 WarehouseBoxGroup(
                     boxCode = boxCode,
                     detailCode = firstDetail,
                     productType = firstType,
+                    note = firstNote,
                     items = boxItems
                 )
             }
@@ -229,7 +236,6 @@ fun WarehouseScreen(
             }
         }
 
-        // Filter by product type and sorting
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -359,6 +365,17 @@ fun WarehouseScreen(
                                 text = "Тип товара: ${group.productType.ifBlank { "Не указан" }}",
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            if (group.note.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Примечание: ${group.note}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Локации: ${group.locationsSummary}",
@@ -372,7 +389,6 @@ fun WarehouseScreen(
         }
     }
 
-    // Dialog for selecting a specific unit within a group by box code
     val activeGroup = selectedGroup
     if (activeGroup != null && selectedProduct == null) {
         AlertDialog(
@@ -409,7 +425,6 @@ fun WarehouseScreen(
         )
     }
 
-    // Detailed screen of a specific product in the form of a dialog
     val product = selectedProduct
     if (product != null && !showDeleteConfirmation) {
         AlertDialog(
@@ -424,6 +439,9 @@ fun WarehouseScreen(
                     Text("Марка машины: ${product.carBrand.ifBlank { "Не указана" }}")
                     Text("Локация: Стеллаж ${product.rack} — Полка ${product.shelf}")
                     Text("Дата и время добавления: ${product.createdAt.ifBlank { "Не указано" }}")
+                    if (product.note.isNotBlank()) {
+                        Text("Примечание: ${product.note}", fontWeight = FontWeight.Medium)
+                    }
                     if (product.characteristics.isNotBlank()) {
                         Text("Характеристики:\n${product.characteristics}")
                     }
@@ -479,7 +497,6 @@ fun WarehouseScreen(
         )
     }
 
-    // Delete confirmation dialog
     if (product != null && showDeleteConfirmation) {
         AlertDialog(
             onDismissRequest = { if (!isDeleting) showDeleteConfirmation = false },

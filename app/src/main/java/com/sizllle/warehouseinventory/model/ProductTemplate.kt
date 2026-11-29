@@ -8,6 +8,7 @@ data class ProductTemplate(
     val manufacturer: String = "",
     val carBrand: String = "",
     val characteristics: String = "",
+    val note: String = "",
     val defaultRack: Int = 1,
     val defaultShelf: Int = 1
 )

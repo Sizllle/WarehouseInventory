@@ -47,9 +47,10 @@ class WarehouseRepository(
         detailCode: String,
         productType: String,
         manufacturer: String,
-        carBrand: String
+        carBrand: String,
+        note: String
     ): List<String> {
-        return listOf(boxCode, detailCode, productType, manufacturer, carBrand)
+        return listOf(boxCode, detailCode, productType, manufacturer, carBrand, note)
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() && it != "не указано" }
             .distinct()
@@ -62,6 +63,7 @@ class WarehouseRepository(
         manufacturer: String,
         carBrand: String,
         characteristics: String,
+        note: String,
         rack: Int,
         shelf: Int,
         quantity: Int = 1
@@ -77,6 +79,7 @@ class WarehouseRepository(
 
             val cleanProductType = normalizeProductType(productType)
             val cleanCarBrand = if (carBrand == "Не указано") "" else carBrand.trim()
+            val cleanNote = Product.limitWords(note)
             val createdAtTimestamp = formatCurrentDateTime()
             val collection = productsCollection
                 ?: return Result.failure(IllegalStateException("Firestore не доступен"))
@@ -88,7 +91,8 @@ class WarehouseRepository(
                 detailCode = detailCode,
                 productType = cleanProductType,
                 manufacturer = manufacturer,
-                carBrand = cleanCarBrand
+                carBrand = cleanCarBrand,
+                note = cleanNote
             )
             val batch = db.batch()
 
@@ -106,6 +110,7 @@ class WarehouseRepository(
                     "carBrand" to cleanCarBrand,
                     "carBrandLower" to cleanCarBrand.lowercase(),
                     "characteristics" to characteristics.trim(),
+                    "note" to cleanNote,
                     "rack" to rack,
                     "shelf" to shelf,
                     "status" to Product.STATUS_IN_STOCK,
@@ -143,6 +148,7 @@ class WarehouseRepository(
                     manufacturer = doc.getString("manufacturer").orEmpty(),
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
+                    note = doc.getString("note").orEmpty(),
                     rack = (doc.getLong("rack") ?: 1L).toInt(),
                     shelf = (doc.getLong("shelf") ?: 1L).toInt(),
                     status = doc.getString("status") ?: Product.STATUS_IN_STOCK,
@@ -163,7 +169,8 @@ class WarehouseRepository(
                         item.detailCode,
                         item.productType,
                         item.manufacturer,
-                        item.carBrand
+                        item.carBrand,
+                        item.note
                     ).any { it.lowercase().contains(q) }
 
                     SearchField.BOX_CODE -> item.boxCode.lowercase().contains(q)
@@ -286,6 +293,7 @@ class WarehouseRepository(
                     manufacturer = doc.getString("manufacturer").orEmpty(),
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
+                    note = doc.getString("note").orEmpty(),
                     rack = (doc.getLong("rack") ?: 1L).toInt(),
                     shelf = (doc.getLong("shelf") ?: 1L).toInt(),
                     status = doc.getString("status") ?: Product.STATUS_TO_ORDER,
@@ -340,6 +348,7 @@ class WarehouseRepository(
                     manufacturer = doc.getString("manufacturer").orEmpty(),
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
+                    note = doc.getString("note").orEmpty(),
                     defaultRack = (doc.getLong("defaultRack") ?: 1L).toInt(),
                     defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt()
                 )
@@ -372,6 +381,7 @@ class WarehouseRepository(
                     manufacturer = doc.getString("manufacturer").orEmpty(),
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
+                    note = doc.getString("note").orEmpty(),
                     defaultRack = (doc.getLong("defaultRack") ?: 1L).toInt(),
                     defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt()
                 )
@@ -388,6 +398,7 @@ class WarehouseRepository(
         manufacturer: String,
         carBrand: String,
         characteristics: String,
+        note: String,
         defaultRack: Int,
         defaultShelf: Int
     ): Result<Unit> {
@@ -414,6 +425,7 @@ class WarehouseRepository(
 
             val cleanProductType = normalizeProductType(productType)
             val cleanCarBrand = if (carBrand == "Не указано") "" else carBrand.trim()
+            val cleanNote = Product.limitWords(note)
             val docRef = collection.document()
             val data = hashMapOf(
                 "boxCode" to cleanBoxCode,
@@ -423,6 +435,7 @@ class WarehouseRepository(
                 "manufacturer" to manufacturer.trim(),
                 "carBrand" to cleanCarBrand,
                 "characteristics" to characteristics.trim(),
+                "note" to cleanNote,
                 "defaultRack" to defaultRack,
                 "defaultShelf" to defaultShelf
             )
@@ -460,6 +473,7 @@ class WarehouseRepository(
 
             val cleanProductType = normalizeProductType(template.productType)
             val cleanCarBrand = if (template.carBrand == "Не указано") "" else template.carBrand.trim()
+            val cleanNote = Product.limitWords(template.note)
             val data = hashMapOf(
                 "boxCode" to cleanBoxCode,
                 "boxCodeLower" to cleanBoxCode.lowercase(),
@@ -468,6 +482,7 @@ class WarehouseRepository(
                 "manufacturer" to template.manufacturer.trim(),
                 "carBrand" to cleanCarBrand,
                 "characteristics" to template.characteristics.trim(),
+                "note" to cleanNote,
                 "defaultRack" to template.defaultRack,
                 "defaultShelf" to template.defaultShelf
             )

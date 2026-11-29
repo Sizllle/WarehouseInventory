@@ -151,6 +151,13 @@ fun TemplatesScreen(
                                         if (tpl.productType.isNotBlank()) " • ${tpl.productType}" else "",
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            if (tpl.note.isNotBlank()) {
+                                Text(
+                                    text = "Примечание: ${tpl.note}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "По умолчанию: Стеллаж ${tpl.defaultRack} — Полка ${tpl.defaultShelf}",
@@ -164,7 +171,6 @@ fun TemplatesScreen(
         }
     }
 
-    // Full information about the template when clicking on the card
     val selected = detailTemplate
     if (selected != null) {
         AlertDialog(
@@ -178,6 +184,9 @@ fun TemplatesScreen(
                     Text("Производитель: ${selected.manufacturer.ifBlank { "Не указан" }}")
                     Text("Марка машины: ${selected.carBrand.ifBlank { "Не указана" }}")
                     Text("Стеллаж и полка: Стеллаж ${selected.defaultRack} — Полка ${selected.defaultShelf}")
+                    if (selected.note.isNotBlank()) {
+                        Text("Примечание: ${selected.note}")
+                    }
                     if (selected.characteristics.isNotBlank()) {
                         Text("Характеристики:\n${selected.characteristics}")
                     }
@@ -222,7 +231,6 @@ fun TemplatesScreen(
         )
     }
 
-    // Dialog for creating or editing a template
     if (isCreatingNew || editingTemplate != null) {
         val current = editingTemplate
         var boxCode by remember(current, isCreatingNew) { mutableStateOf(current?.boxCode.orEmpty()) }
@@ -240,6 +248,7 @@ fun TemplatesScreen(
             )
         }
         var carBrandExpanded by remember { mutableStateOf(false) }
+        var note by remember(current, isCreatingNew) { mutableStateOf(current?.note.orEmpty()) }
         var characteristics by remember(current, isCreatingNew) { mutableStateOf(current?.characteristics.orEmpty()) }
         var rack by remember(current, isCreatingNew) { mutableIntStateOf(current?.defaultRack ?: 1) }
         var rackExpanded by remember { mutableStateOf(false) }
@@ -409,6 +418,22 @@ fun TemplatesScreen(
                         }
                     }
                     OutlinedTextField(
+                        value = note,
+                        onValueChange = { input ->
+                            note = if (Product.countWords(input) <= Product.MAX_NOTE_WORDS) {
+                                input
+                            } else {
+                                Product.limitWords(input)
+                            }
+                        },
+                        label = { Text("Примечание (до ${Product.MAX_NOTE_WORDS} слов)") },
+                        supportingText = {
+                            Text("${Product.countWords(note)} / ${Product.MAX_NOTE_WORDS} слов")
+                        },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
                         value = characteristics,
                         onValueChange = { characteristics = it },
                         label = { Text("Характеристики") },
@@ -441,6 +466,7 @@ fun TemplatesScreen(
                                     manufacturer = manufacturer,
                                     carBrand = carBrand,
                                     characteristics = characteristics,
+                                    note = note,
                                     defaultRack = rack,
                                     defaultShelf = shelf
                                 )
@@ -453,6 +479,7 @@ fun TemplatesScreen(
                                         manufacturer = manufacturer.trim(),
                                         carBrand = if (carBrand == "Не указано") "" else carBrand.trim(),
                                         characteristics = characteristics.trim(),
+                                        note = Product.limitWords(note),
                                         defaultRack = rack,
                                         defaultShelf = shelf
                                     )
@@ -489,7 +516,6 @@ fun TemplatesScreen(
         )
     }
 
-    // Template deletion confirmation
     val toDelete = deleteTarget
     if (toDelete != null) {
         AlertDialog(

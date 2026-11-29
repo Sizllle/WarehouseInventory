@@ -57,6 +57,7 @@ fun AddProductScreen(
     var carBrand by remember { mutableStateOf(Product.CAR_BRANDS.first()) }
     var carBrandExpanded by remember { mutableStateOf(false) }
     var characteristics by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
 
     var rack by remember { mutableIntStateOf(1) }
     var rackExpanded by remember { mutableStateOf(false) }
@@ -66,7 +67,6 @@ fun AddProductScreen(
 
     var quantityText by remember { mutableStateOf("1") }
 
-    // Состояние подсказки по шаблону
     var matchedTemplate by remember { mutableStateOf<ProductTemplate?>(null) }
     var dismissedTemplateCode by remember { mutableStateOf<String?>(null) }
 
@@ -76,8 +76,8 @@ fun AddProductScreen(
     var isError by remember { mutableStateOf(false) }
 
     val parsedQuantity = quantityText.toIntOrNull() ?: 0
+    val noteWordCount = Product.countWords(note)
 
-    // Checking for a template when changing the product code
     LaunchedEffect(boxCode) {
         val trimmed = boxCode.trim()
         if (trimmed.isEmpty()) {
@@ -128,7 +128,6 @@ fun AddProductScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // A subtle suggestion to fill in the fields from the template
         val tpl = matchedTemplate
         if (tpl != null) {
             Card(
@@ -160,6 +159,7 @@ fun AddProductScreen(
                                 carBrand = tpl.carBrand.takeIf { it.isNotBlank() }
                                     ?: Product.CAR_BRANDS.first()
                                 characteristics = tpl.characteristics
+                                note = Product.limitWords(tpl.note)
                                 rack = tpl.defaultRack.coerceIn(1, 8)
                                 shelf = tpl.defaultShelf.coerceIn(1, 9)
                                 matchedTemplate = null
@@ -193,7 +193,6 @@ fun AddProductScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Dropdown list of product type
         ExposedDropdownMenuBox(
             expanded = productTypeExpanded,
             onExpandedChange = { productTypeExpanded = !productTypeExpanded }
@@ -232,7 +231,6 @@ fun AddProductScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Выпадающий список марок авто
         ExposedDropdownMenuBox(
             expanded = carBrandExpanded,
             onExpandedChange = { carBrandExpanded = !carBrandExpanded }
@@ -263,7 +261,6 @@ fun AddProductScreen(
             }
         }
 
-        // Стеллаж (1..8) и Полка (1..9)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -331,7 +328,6 @@ fun AddProductScreen(
             }
         }
 
-        // Количество добавляемых товаров
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -376,6 +372,25 @@ fun AddProductScreen(
         }
 
         OutlinedTextField(
+            value = note,
+            onValueChange = { input ->
+                val newWordCount = Product.countWords(input)
+                if (newWordCount <= Product.MAX_NOTE_WORDS) {
+                    note = input
+                } else {
+                    note = Product.limitWords(input)
+                }
+            },
+            label = { Text("Примечание (до ${Product.MAX_NOTE_WORDS} слов)") },
+            supportingText = {
+                Text("$noteWordCount / ${Product.MAX_NOTE_WORDS} слов")
+            },
+            minLines = 2,
+            maxLines = 3,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        OutlinedTextField(
             value = characteristics,
             onValueChange = { characteristics = it },
             label = { Text("Характеристики") },
@@ -417,6 +432,7 @@ fun AddProductScreen(
                         manufacturer = manufacturer,
                         carBrand = carBrand,
                         characteristics = characteristics,
+                        note = note,
                         rack = rack,
                         shelf = shelf,
                         quantity = qtyToAdd
@@ -429,6 +445,7 @@ fun AddProductScreen(
                         manufacturer = ""
                         carBrand = Product.CAR_BRANDS.first()
                         characteristics = ""
+                        note = ""
                         quantityText = "1"
                         matchedTemplate = null
                         dismissedTemplateCode = null
@@ -471,6 +488,7 @@ fun AddProductScreen(
                         manufacturer = manufacturer,
                         carBrand = carBrand,
                         characteristics = characteristics,
+                        note = note,
                         defaultRack = rack,
                         defaultShelf = shelf
                     )

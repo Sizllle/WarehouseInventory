@@ -8,6 +8,7 @@ data class Product(
     val manufacturer: String = "",
     val carBrand: String = "",
     val characteristics: String = "",
+    val note: String = "",
     val rack: Int = 1,
     val shelf: Int = 1,
     val status: String = STATUS_IN_STOCK,
@@ -18,6 +19,7 @@ data class Product(
     companion object {
         const val STATUS_IN_STOCK = "in_stock"
         const val STATUS_TO_ORDER = "to_order"
+        const val MAX_NOTE_WORDS = 15
 
         val PRODUCT_TYPES = listOf(
             "Не указано",
@@ -49,5 +51,17 @@ data class Product(
             "Таврия",
             "Другая"
         )
+
+        fun countWords(text: String): Int {
+            val trimmed = text.trim()
+            if (trimmed.isEmpty()) return 0
+            return trimmed.split(Regex("\\s+")).size
+        }
+
+        fun limitWords(text: String, maxWords: Int = MAX_NOTE_WORDS): String {
+            val words = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (words.size <= maxWords) return text.trim()
+            return words.take(maxWords).joinToString(" ")
+        }
     }
 }
