@@ -19,7 +19,7 @@ data class Product(
     companion object {
         const val STATUS_IN_STOCK = "in_stock"
         const val STATUS_TO_ORDER = "to_order"
-        const val MAX_NOTE_WORDS = 15
+        const val MAX_NOTE_WORDS = 20
 
         val PRODUCT_TYPES = listOf(
             "Не указано",
