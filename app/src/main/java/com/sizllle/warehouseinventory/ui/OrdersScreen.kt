@@ -371,7 +371,7 @@ fun OrdersScreen(
                     Text("Код детали: ${product.detailCode.ifBlank { "Не указан" }}")
                     Text("Тип товара: ${product.productType.ifBlank { "Не указан" }}")
                     Text("Производитель: ${product.manufacturer.ifBlank { "Не указан" }}")
-                    Text("Марка машины: ${product.carBrand.ifBlank { "Не указана" }}")
+                    Text("Автомобили: ${product.formattedVehicles().ifBlank { "Не указаны" }}")
                     if (product.price != null) {
                         val withMarkup = SettingsPreferences.applyMarkup(product.price, markupPercent)
                         if (hasMarkup) {

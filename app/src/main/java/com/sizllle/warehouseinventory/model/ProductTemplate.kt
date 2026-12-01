@@ -7,6 +7,7 @@ data class ProductTemplate(
     val productType: String = "",
     val manufacturer: String = "",
     val carBrand: String = "",
+    val vehicleCompatibilities: List<CarCompatibility> = emptyList(),
     val characteristics: String = "",
     val note: String = "",
     val price: Double? = null,

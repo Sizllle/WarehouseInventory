@@ -1,6 +1,8 @@
 package com.sizllle.warehouseinventory.data
 
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.sizllle.warehouseinventory.model.CarCompatibility
 import com.sizllle.warehouseinventory.model.Product
 import com.sizllle.warehouseinventory.model.ProductTemplate
 import java.text.SimpleDateFormat
@@ -37,6 +39,56 @@ class WarehouseRepository(
         return if (trimmed.isEmpty() || trimmed.equals("не указано", ignoreCase = true)) "" else trimmed
     }
 
+    private fun normalizeCompatibilities(
+        compatibilities: List<CarCompatibility>,
+        fallbackBrand: String
+    ): List<CarCompatibility> {
+        val cleaned = compatibilities.mapNotNull { entry ->
+            val brand = entry.brand.trim()
+            if (brand.isEmpty() || brand.equals("не указано", ignoreCase = true)) {
+                null
+            } else {
+                val models = entry.models
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                CarCompatibility(brand = brand, models = models)
+            }
+        }
+
+        if (cleaned.isNotEmpty()) return cleaned
+
+        val cleanFallback = fallbackBrand.trim()
+        if (cleanFallback.isNotEmpty() && !cleanFallback.equals("не указано", ignoreCase = true)) {
+            return listOf(CarCompatibility(brand = cleanFallback, models = emptyList()))
+        }
+        return emptyList()
+    }
+
+    private fun compatibilitiesToFirestore(list: List<CarCompatibility>): List<Map<String, Any>> {
+        return list.map {
+            mapOf(
+                "brand" to it.brand,
+                "models" to it.models
+            )
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun DocumentSnapshot.getCompatibilities(): List<CarCompatibility> {
+        val raw = get("vehicleCompatibilities") as? List<*> ?: return emptyList()
+        return raw.mapNotNull { item ->
+            val map = item as? Map<*, *> ?: return@mapNotNull null
+            val brand = (map["brand"] as? String)?.trim().orEmpty()
+            if (brand.isEmpty()) return@mapNotNull null
+            val models = (map["models"] as? List<*>)
+                ?.mapNotNull { m -> (m as? String)?.trim()?.takeIf { it.isNotEmpty() } }
+                ?.distinct()
+                .orEmpty()
+            CarCompatibility(brand = brand, models = models)
+        }
+    }
+
     private fun formatCurrentDateTime(): String {
         val formatter = SimpleDateFormat("HH:mm dd.MM.yyyy", Locale.getDefault())
         return formatter.format(Date())
@@ -47,13 +99,71 @@ class WarehouseRepository(
         detailCode: String,
         productType: String,
         manufacturer: String,
-        carBrand: String,
+        compatibilities: List<CarCompatibility>,
         note: String
     ): List<String> {
-        return listOf(boxCode, detailCode, productType, manufacturer, carBrand, note)
+        val vehicleTokens = compatibilities.flatMap { listOf(it.brand) + it.models }
+        return (listOf(boxCode, detailCode, productType, manufacturer, note) + vehicleTokens)
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() && it != "не указано" }
             .distinct()
+    }
+
+    private fun mapProductDoc(doc: DocumentSnapshot, defaultStatus: String): Product {
+        val compatibilities = doc.getCompatibilities()
+        val legacyBrand = doc.getString("carBrand").orEmpty()
+        val effectiveBrand = compatibilities.firstOrNull()?.brand ?: legacyBrand
+
+        return Product(
+            id = doc.id,
+            boxCode = doc.getString("boxCode").orEmpty(),
+            detailCode = doc.getString("detailCode").orEmpty(),
+            productType = doc.getString("productType").orEmpty(),
+            manufacturer = doc.getString("manufacturer").orEmpty(),
+            carBrand = effectiveBrand,
+            vehicleCompatibilities = if (compatibilities.isNotEmpty()) {
+                compatibilities
+            } else if (legacyBrand.isNotBlank()) {
+                listOf(CarCompatibility(brand = legacyBrand, models = emptyList()))
+            } else {
+                emptyList()
+            },
+            characteristics = doc.getString("characteristics").orEmpty(),
+            note = doc.getString("note").orEmpty(),
+            price = doc.getDouble("price"),
+            rack = (doc.getLong("rack") ?: 1L).toInt(),
+            shelf = (doc.getLong("shelf") ?: 1L).toInt(),
+            status = doc.getString("status") ?: defaultStatus,
+            createdAt = doc.getString("createdAt").orEmpty(),
+            usedAt = doc.getString("usedAt").orEmpty()
+        )
+    }
+
+    private fun mapTemplateDoc(doc: DocumentSnapshot): ProductTemplate {
+        val compatibilities = doc.getCompatibilities()
+        val legacyBrand = doc.getString("carBrand").orEmpty()
+        val effectiveBrand = compatibilities.firstOrNull()?.brand ?: legacyBrand
+
+        return ProductTemplate(
+            id = doc.id,
+            boxCode = doc.getString("boxCode").orEmpty(),
+            detailCode = doc.getString("detailCode").orEmpty(),
+            productType = doc.getString("productType").orEmpty(),
+            manufacturer = doc.getString("manufacturer").orEmpty(),
+            carBrand = effectiveBrand,
+            vehicleCompatibilities = if (compatibilities.isNotEmpty()) {
+                compatibilities
+            } else if (legacyBrand.isNotBlank()) {
+                listOf(CarCompatibility(brand = legacyBrand, models = emptyList()))
+            } else {
+                emptyList()
+            },
+            characteristics = doc.getString("characteristics").orEmpty(),
+            note = doc.getString("note").orEmpty(),
+            price = doc.getDouble("price"),
+            defaultRack = (doc.getLong("defaultRack") ?: 1L).toInt(),
+            defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt()
+        )
     }
 
     suspend fun addProduct(
@@ -62,6 +172,7 @@ class WarehouseRepository(
         productType: String,
         manufacturer: String,
         carBrand: String,
+        vehicleCompatibilities: List<CarCompatibility> = emptyList(),
         characteristics: String,
         note: String,
         price: Double?,
@@ -83,7 +194,9 @@ class WarehouseRepository(
             }
 
             val cleanProductType = normalizeProductType(productType)
-            val cleanCarBrand = if (carBrand == "Не указано") "" else carBrand.trim()
+            val normalizedCompat = normalizeCompatibilities(vehicleCompatibilities, carBrand)
+            val cleanCarBrand = normalizedCompat.firstOrNull()?.brand
+                ?: if (carBrand == "Не указано") "" else carBrand.trim()
             val cleanNote = Product.limitWords(note)
             val createdAtTimestamp = formatCurrentDateTime()
             val collection = productsCollection
@@ -96,11 +209,10 @@ class WarehouseRepository(
                 detailCode = detailCode,
                 productType = cleanProductType,
                 manufacturer = manufacturer,
-                carBrand = cleanCarBrand,
+                compatibilities = normalizedCompat,
                 note = cleanNote
             )
 
-            // Loading existing products by box code and template (if any)
             val existingBoxSnapshot = collection
                 .whereEqualTo("boxCodeLower", cleanBoxCode.lowercase())
                 .get()
@@ -150,6 +262,7 @@ class WarehouseRepository(
                     "manufacturerLower" to manufacturer.trim().lowercase(),
                     "carBrand" to cleanCarBrand,
                     "carBrandLower" to cleanCarBrand.lowercase(),
+                    "vehicleCompatibilities" to compatibilitiesToFirestore(normalizedCompat),
                     "characteristics" to characteristics.trim(),
                     "note" to cleanNote,
                     "price" to effectivePriceForNewItems,
@@ -182,22 +295,7 @@ class WarehouseRepository(
                 .await()
 
             val allInStock = snapshot.documents.map { doc ->
-                Product(
-                    id = doc.id,
-                    boxCode = doc.getString("boxCode").orEmpty(),
-                    detailCode = doc.getString("detailCode").orEmpty(),
-                    productType = doc.getString("productType").orEmpty(),
-                    manufacturer = doc.getString("manufacturer").orEmpty(),
-                    carBrand = doc.getString("carBrand").orEmpty(),
-                    characteristics = doc.getString("characteristics").orEmpty(),
-                    note = doc.getString("note").orEmpty(),
-                    price = doc.getDouble("price"),
-                    rack = (doc.getLong("rack") ?: 1L).toInt(),
-                    shelf = (doc.getLong("shelf") ?: 1L).toInt(),
-                    status = doc.getString("status") ?: Product.STATUS_IN_STOCK,
-                    createdAt = doc.getString("createdAt").orEmpty(),
-                    usedAt = doc.getString("usedAt").orEmpty()
-                )
+                mapProductDoc(doc, Product.STATUS_IN_STOCK)
             }
 
             val q = query.trim().lowercase()
@@ -206,13 +304,14 @@ class WarehouseRepository(
             }
 
             val filtered = allInStock.filter { item ->
+                val vehicleSearchText = item.formattedVehicles()
                 when (searchField) {
                     SearchField.ALL -> listOf(
                         item.boxCode,
                         item.detailCode,
                         item.productType,
                         item.manufacturer,
-                        item.carBrand,
+                        vehicleSearchText,
                         item.note,
                         item.price?.let { Product.formatPrice(it) }.orEmpty()
                     ).any { it.lowercase().contains(q) }
@@ -221,7 +320,7 @@ class WarehouseRepository(
                     SearchField.DETAIL_CODE -> item.detailCode.lowercase().contains(q)
                     SearchField.PRODUCT_TYPE -> item.productType.lowercase().contains(q)
                     SearchField.MANUFACTURER -> item.manufacturer.lowercase().contains(q)
-                    SearchField.CAR_BRAND -> item.carBrand.lowercase().contains(q)
+                    SearchField.CAR_BRAND -> vehicleSearchText.lowercase().contains(q)
                 }
             }
 
@@ -329,22 +428,7 @@ class WarehouseRepository(
                 .await()
 
             val items = snapshot.documents.map { doc ->
-                Product(
-                    id = doc.id,
-                    boxCode = doc.getString("boxCode").orEmpty(),
-                    detailCode = doc.getString("detailCode").orEmpty(),
-                    productType = doc.getString("productType").orEmpty(),
-                    manufacturer = doc.getString("manufacturer").orEmpty(),
-                    carBrand = doc.getString("carBrand").orEmpty(),
-                    characteristics = doc.getString("characteristics").orEmpty(),
-                    note = doc.getString("note").orEmpty(),
-                    price = doc.getDouble("price"),
-                    rack = (doc.getLong("rack") ?: 1L).toInt(),
-                    shelf = (doc.getLong("shelf") ?: 1L).toInt(),
-                    status = doc.getString("status") ?: Product.STATUS_TO_ORDER,
-                    createdAt = doc.getString("createdAt").orEmpty(),
-                    usedAt = doc.getString("usedAt").orEmpty()
-                )
+                mapProductDoc(doc, Product.STATUS_TO_ORDER)
             }
 
             Result.success(items)
@@ -385,19 +469,7 @@ class WarehouseRepository(
             val collection = templatesCollection ?: return Result.success(emptyList())
             val snapshot = collection.get().await()
             val list = snapshot.documents.map { doc ->
-                ProductTemplate(
-                    id = doc.id,
-                    boxCode = doc.getString("boxCode").orEmpty(),
-                    detailCode = doc.getString("detailCode").orEmpty(),
-                    productType = doc.getString("productType").orEmpty(),
-                    manufacturer = doc.getString("manufacturer").orEmpty(),
-                    carBrand = doc.getString("carBrand").orEmpty(),
-                    characteristics = doc.getString("characteristics").orEmpty(),
-                    note = doc.getString("note").orEmpty(),
-                    price = doc.getDouble("price"),
-                    defaultRack = (doc.getLong("defaultRack") ?: 1L).toInt(),
-                    defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt()
-                )
+                mapTemplateDoc(doc)
             }.sortedBy { it.boxCode.lowercase() }
             Result.success(list)
         } catch (e: Exception) {
@@ -418,21 +490,7 @@ class WarehouseRepository(
                 .await()
 
             val doc = snapshot.documents.firstOrNull() ?: return Result.success(null)
-            Result.success(
-                ProductTemplate(
-                    id = doc.id,
-                    boxCode = doc.getString("boxCode").orEmpty(),
-                    detailCode = doc.getString("detailCode").orEmpty(),
-                    productType = doc.getString("productType").orEmpty(),
-                    manufacturer = doc.getString("manufacturer").orEmpty(),
-                    carBrand = doc.getString("carBrand").orEmpty(),
-                    characteristics = doc.getString("characteristics").orEmpty(),
-                    note = doc.getString("note").orEmpty(),
-                    price = doc.getDouble("price"),
-                    defaultRack = (doc.getLong("defaultRack") ?: 1L).toInt(),
-                    defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt()
-                )
-            )
+            Result.success(mapTemplateDoc(doc))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -444,6 +502,7 @@ class WarehouseRepository(
         productType: String,
         manufacturer: String,
         carBrand: String,
+        vehicleCompatibilities: List<CarCompatibility> = emptyList(),
         characteristics: String,
         note: String,
         price: Double?,
@@ -475,7 +534,9 @@ class WarehouseRepository(
             }
 
             val cleanProductType = normalizeProductType(productType)
-            val cleanCarBrand = if (carBrand == "Не указано") "" else carBrand.trim()
+            val normalizedCompat = normalizeCompatibilities(vehicleCompatibilities, carBrand)
+            val cleanCarBrand = normalizedCompat.firstOrNull()?.brand
+                ?: if (carBrand == "Не указано") "" else carBrand.trim()
             val cleanNote = Product.limitWords(note)
             val docRef = collection.document()
             val data = hashMapOf(
@@ -485,6 +546,7 @@ class WarehouseRepository(
                 "productType" to cleanProductType,
                 "manufacturer" to manufacturer.trim(),
                 "carBrand" to cleanCarBrand,
+                "vehicleCompatibilities" to compatibilitiesToFirestore(normalizedCompat),
                 "characteristics" to characteristics.trim(),
                 "note" to cleanNote,
                 "price" to price,
@@ -527,7 +589,9 @@ class WarehouseRepository(
             }
 
             val cleanProductType = normalizeProductType(template.productType)
-            val cleanCarBrand = if (template.carBrand == "Не указано") "" else template.carBrand.trim()
+            val normalizedCompat = normalizeCompatibilities(template.vehicleCompatibilities, template.carBrand)
+            val cleanCarBrand = normalizedCompat.firstOrNull()?.brand
+                ?: if (template.carBrand == "Не указано") "" else template.carBrand.trim()
             val cleanNote = Product.limitWords(template.note)
             val data = hashMapOf(
                 "boxCode" to cleanBoxCode,
@@ -536,6 +600,7 @@ class WarehouseRepository(
                 "productType" to cleanProductType,
                 "manufacturer" to template.manufacturer.trim(),
                 "carBrand" to cleanCarBrand,
+                "vehicleCompatibilities" to compatibilitiesToFirestore(normalizedCompat),
                 "characteristics" to template.characteristics.trim(),
                 "note" to cleanNote,
                 "price" to template.price,
