@@ -64,9 +64,11 @@ class WarehouseRepository(
         carBrand: String,
         characteristics: String,
         note: String,
+        price: Double?,
         rack: Int,
         shelf: Int,
-        quantity: Int = 1
+        quantity: Int = 1,
+        appliedTemplatePrice: Double? = null
     ): Result<Unit> {
         return try {
             val cleanBoxCode = boxCode.trim()
@@ -75,6 +77,9 @@ class WarehouseRepository(
             }
             if (quantity <= 0) {
                 return Result.failure(IllegalArgumentException("Количество должно быть больше 0"))
+            }
+            if (price != null && price < 0.0) {
+                return Result.failure(IllegalArgumentException("Цена не может быть отрицательной"))
             }
 
             val cleanProductType = normalizeProductType(productType)
@@ -94,7 +99,43 @@ class WarehouseRepository(
                 carBrand = cleanCarBrand,
                 note = cleanNote
             )
+
+            // Loading existing products by box code and template (if any)
+            val existingBoxSnapshot = collection
+                .whereEqualTo("boxCodeLower", cleanBoxCode.lowercase())
+                .get()
+                .await()
+
+            val templateSnapshot = templatesCollection
+                ?.whereEqualTo("boxCodeLower", cleanBoxCode.lowercase())
+                ?.limit(1)
+                ?.get()
+                ?.await()
+            val templateDoc = templateSnapshot?.documents?.firstOrNull()
+            val existingTemplatePrice = templateDoc?.getDouble("price")
+
+            val effectivePriceForNewItems = price ?: existingTemplatePrice
+            val shouldPropagatePriceToExisting = price != null && (
+                    appliedTemplatePrice != null ||
+                            existingBoxSnapshot.documents.any { it.getDouble("price") == null }
+                    )
+
             val batch = db.batch()
+
+            if (shouldPropagatePriceToExisting) {
+                for (existingDoc in existingBoxSnapshot.documents) {
+                    val currentDocPrice = existingDoc.getDouble("price")
+                    if (appliedTemplatePrice != null || currentDocPrice == null) {
+                        batch.update(existingDoc.reference, "price", price)
+                    }
+                }
+            }
+
+            if (templateDoc != null && price != null) {
+                if (appliedTemplatePrice != null || existingTemplatePrice == null) {
+                    batch.update(templateDoc.reference, "price", price)
+                }
+            }
 
             repeat(quantity) {
                 val docRef = collection.document()
@@ -111,6 +152,7 @@ class WarehouseRepository(
                     "carBrandLower" to cleanCarBrand.lowercase(),
                     "characteristics" to characteristics.trim(),
                     "note" to cleanNote,
+                    "price" to effectivePriceForNewItems,
                     "rack" to rack,
                     "shelf" to shelf,
                     "status" to Product.STATUS_IN_STOCK,
@@ -149,6 +191,7 @@ class WarehouseRepository(
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
                     note = doc.getString("note").orEmpty(),
+                    price = doc.getDouble("price"),
                     rack = (doc.getLong("rack") ?: 1L).toInt(),
                     shelf = (doc.getLong("shelf") ?: 1L).toInt(),
                     status = doc.getString("status") ?: Product.STATUS_IN_STOCK,
@@ -170,7 +213,8 @@ class WarehouseRepository(
                         item.productType,
                         item.manufacturer,
                         item.carBrand,
-                        item.note
+                        item.note,
+                        item.price?.let { Product.formatPrice(it) }.orEmpty()
                     ).any { it.lowercase().contains(q) }
 
                     SearchField.BOX_CODE -> item.boxCode.lowercase().contains(q)
@@ -294,6 +338,7 @@ class WarehouseRepository(
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
                     note = doc.getString("note").orEmpty(),
+                    price = doc.getDouble("price"),
                     rack = (doc.getLong("rack") ?: 1L).toInt(),
                     shelf = (doc.getLong("shelf") ?: 1L).toInt(),
                     status = doc.getString("status") ?: Product.STATUS_TO_ORDER,
@@ -349,6 +394,7 @@ class WarehouseRepository(
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
                     note = doc.getString("note").orEmpty(),
+                    price = doc.getDouble("price"),
                     defaultRack = (doc.getLong("defaultRack") ?: 1L).toInt(),
                     defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt()
                 )
@@ -382,6 +428,7 @@ class WarehouseRepository(
                     carBrand = doc.getString("carBrand").orEmpty(),
                     characteristics = doc.getString("characteristics").orEmpty(),
                     note = doc.getString("note").orEmpty(),
+                    price = doc.getDouble("price"),
                     defaultRack = (doc.getLong("defaultRack") ?: 1L).toInt(),
                     defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt()
                 )
@@ -399,6 +446,7 @@ class WarehouseRepository(
         carBrand: String,
         characteristics: String,
         note: String,
+        price: Double?,
         defaultRack: Int,
         defaultShelf: Int
     ): Result<Unit> {
@@ -406,6 +454,9 @@ class WarehouseRepository(
             val cleanBoxCode = boxCode.trim()
             if (cleanBoxCode.isEmpty()) {
                 return Result.failure(IllegalArgumentException("Укажите код товара (коробки)"))
+            }
+            if (price != null && price < 0.0) {
+                return Result.failure(IllegalArgumentException("Цена не может быть отрицательной"))
             }
 
             val collection = templatesCollection
@@ -436,6 +487,7 @@ class WarehouseRepository(
                 "carBrand" to cleanCarBrand,
                 "characteristics" to characteristics.trim(),
                 "note" to cleanNote,
+                "price" to price,
                 "defaultRack" to defaultRack,
                 "defaultShelf" to defaultShelf
             )
@@ -454,6 +506,9 @@ class WarehouseRepository(
             }
             if (template.id.isBlank()) {
                 return Result.failure(IllegalArgumentException("Некорректный ID шаблона"))
+            }
+            if (template.price != null && template.price < 0.0) {
+                return Result.failure(IllegalArgumentException("Цена не может быть отрицательной"))
             }
 
             val collection = templatesCollection
@@ -483,6 +538,7 @@ class WarehouseRepository(
                 "carBrand" to cleanCarBrand,
                 "characteristics" to template.characteristics.trim(),
                 "note" to cleanNote,
+                "price" to template.price,
                 "defaultRack" to template.defaultRack,
                 "defaultShelf" to template.defaultShelf
             )

@@ -1,5 +1,6 @@
 package com.sizllle.warehouseinventory.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,14 +32,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.WarehouseRepository
+import com.sizllle.warehouseinventory.model.Product
 import kotlinx.coroutines.launch
 
 data class OrderGroupItem(
     val boxCode: String,
     val detailCode: String,
-    val count: Int,
-    val usedAtSummary: String
-)
+    val price: Double?,
+    val usedAtSummary: String,
+    val items: List<Product>
+) {
+    val count: Int
+        get() = items.size
+
+    val totalGroupPrice: Double?
+        get() {
+            val pricedItems = items.mapNotNull { it.price }
+            if (pricedItems.isEmpty()) return null
+            return pricedItems.sum()
+        }
+}
 
 @Composable
 fun OrdersScreen(
@@ -47,9 +61,14 @@ fun OrdersScreen(
     val scope = rememberCoroutineScope()
 
     var orderItems by remember { mutableStateOf<List<OrderGroupItem>>(emptyList()) }
+    var totalOrderSum by remember { mutableStateOf(0.0) }
+    var hasAnyPrice by remember { mutableStateOf(false) }
+
     var isLoading by remember { mutableStateOf(false) }
     var busyBoxCode by remember { mutableStateOf<String?>(null) }
     var returnDialogGroup by remember { mutableStateOf<OrderGroupItem?>(null) }
+    var selectedGroup by remember { mutableStateOf<OrderGroupItem?>(null) }
+    var selectedProduct by remember { mutableStateOf<Product?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     fun loadOrders() {
@@ -58,6 +77,10 @@ fun OrdersScreen(
             errorText = null
             repository.getToOrderProducts()
                 .onSuccess { list ->
+                    val pricedValues = list.mapNotNull { it.price }
+                    hasAnyPrice = pricedValues.isNotEmpty()
+                    totalOrderSum = pricedValues.sum()
+
                     val grouped = list
                         .groupBy { it.boxCode }
                         .map { (boxCode, itemsInGroup) ->
@@ -65,6 +88,7 @@ fun OrdersScreen(
                                 .firstOrNull { it.detailCode.isNotBlank() }
                                 ?.detailCode
                                 .orEmpty()
+                            val firstPrice = itemsInGroup.firstOrNull { it.price != null }?.price
                             val usedDates = itemsInGroup
                                 .map { it.usedAt.trim() }
                                 .filter { it.isNotEmpty() }
@@ -73,12 +97,20 @@ fun OrdersScreen(
                             OrderGroupItem(
                                 boxCode = boxCode,
                                 detailCode = firstDetail,
-                                count = itemsInGroup.size,
-                                usedAtSummary = usedDates
+                                price = firstPrice,
+                                usedAtSummary = usedDates,
+                                items = itemsInGroup
                             )
                         }
                         .sortedBy { it.boxCode }
                     orderItems = grouped
+
+                    val currentBoxCode = selectedGroup?.boxCode
+                    selectedGroup = if (currentBoxCode != null) {
+                        grouped.firstOrNull { it.boxCode == currentBoxCode }
+                    } else {
+                        null
+                    }
                 }
                 .onFailure {
                     errorText = it.localizedMessage ?: "Ошибка загрузки списка закупок"
@@ -94,6 +126,7 @@ fun OrdersScreen(
                 .onSuccess {
                     busyBoxCode = null
                     returnDialogGroup = null
+                    selectedProduct = null
                     loadOrders()
                 }
                 .onFailure {
@@ -117,6 +150,35 @@ fun OrdersScreen(
             text = "Товары к заказу",
             style = MaterialTheme.typography.headlineSmall
         )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Итого к заказу:",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = if (hasAnyPrice) Product.formatPrice(totalOrderSum) else "—",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(12.dp))
 
         if (errorText != null) {
@@ -146,7 +208,14 @@ fun OrdersScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(orderItems, key = { it.boxCode }) { group ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedProduct = null
+                                selectedGroup = group
+                            }
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -170,6 +239,20 @@ fun OrdersScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
+                                if (group.price != null) {
+                                    val unitPriceText = Product.formatPrice(group.price)
+                                    val sumText = group.totalGroupPrice?.let { Product.formatPrice(it) }
+                                    Text(
+                                        text = if (group.count > 1 && sumText != null) {
+                                            "Цена: $unitPriceText (сумма: $sumText)"
+                                        } else {
+                                            "Цена: $unitPriceText"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                                 Text(
                                     text = "Использован: ${group.usedAtSummary.ifBlank { "Не указано" }}",
                                     style = MaterialTheme.typography.bodySmall,
@@ -218,7 +301,102 @@ fun OrdersScreen(
         }
     }
 
-    // Диалог выбора количества при возврате нескольких единиц на склад
+    // Dialog for selecting a specific item when clicking on a group of several products
+    val activeGroup = selectedGroup
+    if (activeGroup != null && selectedProduct == null) {
+        if (activeGroup.items.size == 1) {
+            selectedProduct = activeGroup.items.first()
+        } else {
+            AlertDialog(
+                onDismissRequest = { selectedGroup = null },
+                title = { Text("Коробка ${activeGroup.boxCode} (${activeGroup.count} шт.)") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Выберите экземпляр для просмотра подробной информации:",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        activeGroup.items.forEachIndexed { index, unit ->
+                            OutlinedButton(
+                                onClick = { selectedProduct = unit },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "#${index + 1} • Ст.${unit.rack}/П.${unit.shelf}" +
+                                            if (unit.usedAt.isNotBlank()) " • ${unit.usedAt}" else ""
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    OutlinedButton(onClick = { selectedGroup = null }) {
+                        Text("Закрыть")
+                    }
+                }
+            )
+        }
+    }
+
+    // Detailed product card
+    val product = selectedProduct
+    if (product != null) {
+        AlertDialog(
+            onDismissRequest = {
+                selectedProduct = null
+                selectedGroup = null
+            },
+            title = { Text("Карточка товара") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Код коробки: ${product.boxCode}", fontWeight = FontWeight.Bold)
+                    Text("Код детали: ${product.detailCode.ifBlank { "Не указан" }}")
+                    Text("Тип товара: ${product.productType.ifBlank { "Не указан" }}")
+                    Text("Производитель: ${product.manufacturer.ifBlank { "Не указан" }}")
+                    Text("Марка машины: ${product.carBrand.ifBlank { "Не указана" }}")
+                    if (product.price != null) {
+                        Text(
+                            text = "Цена: ${Product.formatPrice(product.price)}",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Text("Локация: Стеллаж ${product.rack} — Полка ${product.shelf}")
+                    Text("Время и дата добавления: ${product.createdAt.ifBlank { "Не указано" }}")
+                    Text("Время и дата использования: ${product.usedAt.ifBlank { "Не указано" }}")
+                    if (product.note.isNotBlank()) {
+                        Text("Примечание: ${product.note}", fontWeight = FontWeight.Medium)
+                    }
+                    if (product.characteristics.isNotBlank()) {
+                        Text("Характеристики:\n${product.characteristics}")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        returnItemsToStock(product.boxCode, countToReturn = 1)
+                    },
+                    enabled = busyBoxCode == null
+                ) {
+                    Text("Вернуть на склад")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        selectedProduct = null
+                        selectedGroup = null
+                    },
+                    enabled = busyBoxCode == null
+                ) {
+                    Text("Закрыть")
+                }
+            }
+        )
+    }
+
+    // Quantity selection dialog when returning multiple items to the warehouse
     val groupForReturn = returnDialogGroup
     if (groupForReturn != null) {
         AlertDialog(

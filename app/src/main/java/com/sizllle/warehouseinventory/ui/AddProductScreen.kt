@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -56,6 +57,7 @@ fun AddProductScreen(
     var manufacturer by remember { mutableStateOf("") }
     var carBrand by remember { mutableStateOf(Product.CAR_BRANDS.first()) }
     var carBrandExpanded by remember { mutableStateOf(false) }
+    var priceText by remember { mutableStateOf("") }
     var characteristics by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
 
@@ -69,6 +71,11 @@ fun AddProductScreen(
 
     var matchedTemplate by remember { mutableStateOf<ProductTemplate?>(null) }
     var dismissedTemplateCode by remember { mutableStateOf<String?>(null) }
+    var appliedTemplatePrice by remember { mutableStateOf<Double?>(null) }
+
+    var showPriceDecreaseDialog by remember { mutableStateOf(false) }
+    var pendingPreviousPrice by remember { mutableStateOf<Double?>(null) }
+    var pendingNewPrice by remember { mutableStateOf<Double?>(null) }
 
     var isSaving by remember { mutableStateOf(false) }
     var isSavingTemplate by remember { mutableStateOf(false) }
@@ -78,11 +85,60 @@ fun AddProductScreen(
     val parsedQuantity = quantityText.toIntOrNull() ?: 0
     val noteWordCount = Product.countWords(note)
 
+    fun performSaveProduct(finalPrice: Double?, templatePriceRef: Double?) {
+        val qtyToAdd = parsedQuantity
+        isError = false
+        isSaving = true
+        statusMessage = null
+
+        scope.launch {
+            val result = repository.addProduct(
+                boxCode = boxCode,
+                detailCode = detailCode,
+                productType = productType,
+                manufacturer = manufacturer,
+                carBrand = carBrand,
+                characteristics = characteristics,
+                note = note,
+                price = finalPrice,
+                rack = rack,
+                shelf = shelf,
+                quantity = qtyToAdd,
+                appliedTemplatePrice = templatePriceRef
+            )
+            isSaving = false
+            result.onSuccess {
+                boxCode = ""
+                detailCode = ""
+                productType = Product.PRODUCT_TYPES.first()
+                manufacturer = ""
+                carBrand = Product.CAR_BRANDS.first()
+                priceText = ""
+                characteristics = ""
+                note = ""
+                quantityText = "1"
+                matchedTemplate = null
+                dismissedTemplateCode = null
+                appliedTemplatePrice = null
+                statusMessage = if (qtyToAdd == 1) {
+                    "Товар добавлен на склад"
+                } else {
+                    "Добавлено товаров на склад: $qtyToAdd шт."
+                }
+                onProductAdded()
+            }.onFailure { err ->
+                isError = true
+                statusMessage = "Ошибка: ${err.localizedMessage ?: "не удалось сохранить"}"
+            }
+        }
+    }
+
     LaunchedEffect(boxCode) {
         val trimmed = boxCode.trim()
         if (trimmed.isEmpty()) {
             matchedTemplate = null
             dismissedTemplateCode = null
+            appliedTemplatePrice = null
             return@LaunchedEffect
         }
         if (dismissedTemplateCode.equals(trimmed, ignoreCase = true)) {
@@ -120,6 +176,7 @@ fun AddProductScreen(
             value = boxCode,
             onValueChange = {
                 boxCode = it
+                appliedTemplatePrice = null
                 statusMessage = null
             },
             label = { Text("Код коробки *") },
@@ -158,6 +215,8 @@ fun AddProductScreen(
                                 manufacturer = tpl.manufacturer
                                 carBrand = tpl.carBrand.takeIf { it.isNotBlank() }
                                     ?: Product.CAR_BRANDS.first()
+                                priceText = Product.formatPrice(tpl.price)
+                                appliedTemplatePrice = tpl.price
                                 characteristics = tpl.characteristics
                                 note = Product.limitWords(tpl.note)
                                 rack = tpl.defaultRack.coerceIn(1, 8)
@@ -260,6 +319,18 @@ fun AddProductScreen(
                 }
             }
         }
+
+        OutlinedTextField(
+            value = priceText,
+            onValueChange = { input ->
+                priceText = input
+                statusMessage = null
+            },
+            label = { Text("Цена (необязательно)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth()
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -418,48 +489,26 @@ fun AddProductScreen(
                     statusMessage = "Укажите количество (от 1 и выше)"
                     return@Button
                 }
-
-                isError = false
-                isSaving = true
-                statusMessage = null
-
-                val qtyToAdd = parsedQuantity
-                scope.launch {
-                    val result = repository.addProduct(
-                        boxCode = boxCode,
-                        detailCode = detailCode,
-                        productType = productType,
-                        manufacturer = manufacturer,
-                        carBrand = carBrand,
-                        characteristics = characteristics,
-                        note = note,
-                        rack = rack,
-                        shelf = shelf,
-                        quantity = qtyToAdd
-                    )
-                    isSaving = false
-                    result.onSuccess {
-                        boxCode = ""
-                        detailCode = ""
-                        productType = Product.PRODUCT_TYPES.first()
-                        manufacturer = ""
-                        carBrand = Product.CAR_BRANDS.first()
-                        characteristics = ""
-                        note = ""
-                        quantityText = "1"
-                        matchedTemplate = null
-                        dismissedTemplateCode = null
-                        statusMessage = if (qtyToAdd == 1) {
-                            "Товар добавлен на склад"
-                        } else {
-                            "Добавлено товаров на склад: $qtyToAdd шт."
-                        }
-                        onProductAdded()
-                    }.onFailure { err ->
-                        isError = true
-                        statusMessage = "Ошибка: ${err.localizedMessage ?: "не удалось сохранить"}"
-                    }
+                if (priceText.isNotBlank() && Product.parsePriceOrNull(priceText) == null) {
+                    isError = true
+                    statusMessage = "Введите корректную цену"
+                    return@Button
                 }
+
+                val enteredPrice = Product.parsePriceOrNull(priceText)
+                val prevTemplatePrice = appliedTemplatePrice
+
+                if (prevTemplatePrice != null && enteredPrice != null && enteredPrice < prevTemplatePrice) {
+                    pendingPreviousPrice = prevTemplatePrice
+                    pendingNewPrice = enteredPrice
+                    showPriceDecreaseDialog = true
+                    return@Button
+                }
+
+                performSaveProduct(
+                    finalPrice = enteredPrice,
+                    templatePriceRef = prevTemplatePrice
+                )
             },
             enabled = !isSaving && !isSavingTemplate,
             modifier = Modifier
@@ -476,6 +525,12 @@ fun AddProductScreen(
                     statusMessage = "Укажите код товара для создания шаблона"
                     return@OutlinedButton
                 }
+                if (priceText.isNotBlank() && Product.parsePriceOrNull(priceText) == null) {
+                    isError = true
+                    statusMessage = "Введите корректную цену"
+                    return@OutlinedButton
+                }
+
                 isError = false
                 isSavingTemplate = true
                 statusMessage = null
@@ -489,6 +544,7 @@ fun AddProductScreen(
                         carBrand = carBrand,
                         characteristics = characteristics,
                         note = note,
+                        price = Product.parsePriceOrNull(priceText),
                         defaultRack = rack,
                         defaultShelf = shelf
                     )
@@ -512,5 +568,46 @@ fun AddProductScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    if (showPriceDecreaseDialog) {
+        val prevVal = pendingPreviousPrice
+        val newVal = pendingNewPrice
+        AlertDialog(
+            onDismissRequest = {
+                if (!isSaving) {
+                    showPriceDecreaseDialog = false
+                }
+            },
+            title = { Text("Понижение цены") },
+            text = {
+                Text(
+                    "Вы хотите понизить цену товара с ${Product.formatPrice(prevVal)} на ${Product.formatPrice(newVal)}. " +
+                            "Точно ли хотите это сделать?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPriceDecreaseDialog = false
+                        performSaveProduct(
+                            finalPrice = newVal,
+                            templatePriceRef = prevVal
+                        )
+                    },
+                    enabled = !isSaving
+                ) {
+                    Text("Да, понизить")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { showPriceDecreaseDialog = false },
+                    enabled = !isSaving
+                ) {
+                    Text("Отмена")
+                }
+            }
+        )
     }
 }

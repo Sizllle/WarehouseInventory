@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.Product
@@ -151,6 +153,14 @@ fun TemplatesScreen(
                                         if (tpl.productType.isNotBlank()) " • ${tpl.productType}" else "",
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            if (tpl.price != null) {
+                                Text(
+                                    text = "Цена: ${Product.formatPrice(tpl.price)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             if (tpl.note.isNotBlank()) {
                                 Text(
                                     text = "Примечание: ${tpl.note}",
@@ -183,6 +193,9 @@ fun TemplatesScreen(
                     Text("Тип товара: ${selected.productType.ifBlank { "Не указан" }}")
                     Text("Производитель: ${selected.manufacturer.ifBlank { "Не указан" }}")
                     Text("Марка машины: ${selected.carBrand.ifBlank { "Не указана" }}")
+                    if (selected.price != null) {
+                        Text("Цена: ${Product.formatPrice(selected.price)}")
+                    }
                     Text("Стеллаж и полка: Стеллаж ${selected.defaultRack} — Полка ${selected.defaultShelf}")
                     if (selected.note.isNotBlank()) {
                         Text("Примечание: ${selected.note}")
@@ -248,6 +261,9 @@ fun TemplatesScreen(
             )
         }
         var carBrandExpanded by remember { mutableStateOf(false) }
+        var priceText by remember(current, isCreatingNew) {
+            mutableStateOf(Product.formatPrice(current?.price))
+        }
         var note by remember(current, isCreatingNew) { mutableStateOf(current?.note.orEmpty()) }
         var characteristics by remember(current, isCreatingNew) { mutableStateOf(current?.characteristics.orEmpty()) }
         var rack by remember(current, isCreatingNew) { mutableIntStateOf(current?.defaultRack ?: 1) }
@@ -351,6 +367,17 @@ fun TemplatesScreen(
                             }
                         }
                     }
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = {
+                            priceText = it
+                            formError = null
+                        },
+                        label = { Text("Цена (необязательно)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -456,6 +483,11 @@ fun TemplatesScreen(
                             formError = "Код товара обязателен"
                             return@Button
                         }
+                        if (priceText.isNotBlank() && Product.parsePriceOrNull(priceText) == null) {
+                            formError = "Введите корректную цену"
+                            return@Button
+                        }
+                        val parsedPrice = Product.parsePriceOrNull(priceText)
                         isBusy = true
                         scope.launch {
                             val actionResult = if (current == null) {
@@ -467,6 +499,7 @@ fun TemplatesScreen(
                                     carBrand = carBrand,
                                     characteristics = characteristics,
                                     note = note,
+                                    price = parsedPrice,
                                     defaultRack = rack,
                                     defaultShelf = shelf
                                 )
@@ -480,6 +513,7 @@ fun TemplatesScreen(
                                         carBrand = if (carBrand == "Не указано") "" else carBrand.trim(),
                                         characteristics = characteristics.trim(),
                                         note = Product.limitWords(note),
+                                        price = parsedPrice,
                                         defaultRack = rack,
                                         defaultShelf = shelf
                                     )

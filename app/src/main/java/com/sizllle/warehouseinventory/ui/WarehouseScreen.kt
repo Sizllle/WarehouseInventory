@@ -55,6 +55,7 @@ data class WarehouseBoxGroup(
     val detailCode: String,
     val productType: String,
     val note: String,
+    val price: Double?,
     val items: List<Product>
 ) {
     val count: Int
@@ -146,11 +147,13 @@ fun WarehouseScreen(
                     .firstOrNull { it.note.isNotBlank() }
                     ?.note
                     .orEmpty()
+                val resolvedPrice = boxItems.firstOrNull { it.price != null }?.price
                 WarehouseBoxGroup(
                     boxCode = boxCode,
                     detailCode = firstDetail,
                     productType = firstType,
                     note = firstNote,
+                    price = resolvedPrice,
                     items = boxItems
                 )
             }
@@ -365,6 +368,14 @@ fun WarehouseScreen(
                                 text = "Тип товара: ${group.productType.ifBlank { "Не указан" }}",
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            if (group.price != null) {
+                                Text(
+                                    text = "Цена: ${Product.formatPrice(group.price)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             if (group.note.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
@@ -437,8 +448,11 @@ fun WarehouseScreen(
                     Text("Тип товара: ${product.productType.ifBlank { "Не указан" }}")
                     Text("Производитель: ${product.manufacturer.ifBlank { "Не указан" }}")
                     Text("Марка машины: ${product.carBrand.ifBlank { "Не указана" }}")
+                    if (product.price != null) {
+                        Text("Цена: ${Product.formatPrice(product.price)}", fontWeight = FontWeight.SemiBold)
+                    }
                     Text("Локация: Стеллаж ${product.rack} — Полка ${product.shelf}")
-                    Text("Дата и время добавления: ${product.createdAt.ifBlank { "Не указано" }}")
+                    Text("Время и дата добавления: ${product.createdAt.ifBlank { "Не указано" }}")
                     if (product.note.isNotBlank()) {
                         Text("Примечание: ${product.note}", fontWeight = FontWeight.Medium)
                     }

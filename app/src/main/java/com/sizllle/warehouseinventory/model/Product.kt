@@ -9,6 +9,7 @@ data class Product(
     val carBrand: String = "",
     val characteristics: String = "",
     val note: String = "",
+    val price: Double? = null,
     val rack: Int = 1,
     val shelf: Int = 1,
     val status: String = STATUS_IN_STOCK,
@@ -95,6 +96,22 @@ data class Product(
             val words = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
             if (words.size <= maxWords) return text.trim()
             return words.take(maxWords).joinToString(" ")
+        }
+
+        fun parsePriceOrNull(raw: String): Double? {
+            val normalized = raw.trim().replace(',', '.').replace(Regex("\\s+"), "")
+            if (normalized.isEmpty()) return null
+            val parsed = normalized.toDoubleOrNull() ?: return null
+            return if (parsed.isFinite() && parsed >= 0.0) parsed else null
+        }
+
+        fun formatPrice(price: Double?): String {
+            if (price == null) return ""
+            return if (price % 1.0 == 0.0) {
+                price.toLong().toString()
+            } else {
+                String.format(java.util.Locale.getDefault(), "%.2f", price)
+            }
         }
     }
 }
