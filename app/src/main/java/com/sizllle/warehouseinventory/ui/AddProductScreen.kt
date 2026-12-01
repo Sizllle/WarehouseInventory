@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.Product
@@ -54,7 +55,8 @@ fun AddProductScreen(
     var detailCode by remember { mutableStateOf("") }
     var productType by remember { mutableStateOf(Product.PRODUCT_TYPES.first()) }
     var productTypeExpanded by remember { mutableStateOf(false) }
-    var manufacturer by remember { mutableStateOf("") }
+    var manufacturer by remember { mutableStateOf(Product.MANUFACTURERS.first()) }
+    var manufacturerExpanded by remember { mutableStateOf(false) }
     var carBrand by remember { mutableStateOf(Product.CAR_BRANDS.first()) }
     var carBrandExpanded by remember { mutableStateOf(false) }
     var priceText by remember { mutableStateOf("") }
@@ -158,18 +160,15 @@ fun AddProductScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Text(
+            text = "Добавить товар на склад",
+            style = MaterialTheme.typography.headlineSmall
+        )
+        OutlinedButton(
+            onClick = onOpenTemplates,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = "Добавить товар на склад",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            OutlinedButton(onClick = onOpenTemplates) {
-                Text("Шаблоны")
-            }
+            Text("Шаблоны")
         }
 
         OutlinedTextField(
@@ -282,13 +281,38 @@ fun AddProductScreen(
             }
         }
 
+    ExposedDropdownMenuBox(
+        expanded = manufacturerExpanded,
+        onExpandedChange = { manufacturerExpanded = !manufacturerExpanded },
+        modifier = Modifier.fillMaxWidth()
+    ) {
         OutlinedTextField(
             value = manufacturer,
-            onValueChange = { manufacturer = it },
+            onValueChange = {},
+            readOnly = true,
             label = { Text("Производитель") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            trailingIcon = {
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = manufacturerExpanded)
+            },
+            modifier = Modifier
+                .menuAnchor()
+                .fillMaxWidth()
         )
+        ExposedDropdownMenu(
+            expanded = manufacturerExpanded,
+            onDismissRequest = { manufacturerExpanded = false }
+        ) {
+            Product.MANUFACTURERS.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        manufacturer = option
+                        manufacturerExpanded = false
+                    }
+                )
+            }
+        }
+    }
 
         ExposedDropdownMenuBox(
             expanded = carBrandExpanded,
@@ -609,5 +633,13 @@ fun AddProductScreen(
                 }
             }
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun AddProductScreenPreview() {
+    MaterialTheme {
+        AddProductScreen(repository = remember { WarehouseRepository() })
     }
 }

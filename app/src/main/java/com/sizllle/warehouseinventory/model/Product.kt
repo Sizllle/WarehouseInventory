@@ -86,6 +86,26 @@ data class Product(
             "Другая"
         )
 
+        val MANUFACTURERS = listOf(
+            "Не указано",
+            "AS",
+            "BOSCH",
+            "CARGO",
+            "GEBE",
+            "GENON",
+            "KOYO",
+            "MOBILETRON",
+            "PLUS LINE",
+            "PROFIT",
+            "SEG",
+            "TRANSPO",
+            "VALEO",
+            "WAI",
+            "ZEN",
+            "ВТН(советская)",
+            "Другое"
+        )
+
         fun countWords(text: String): Int {
             val trimmed = text.trim()
             if (trimmed.isEmpty()) return 0
