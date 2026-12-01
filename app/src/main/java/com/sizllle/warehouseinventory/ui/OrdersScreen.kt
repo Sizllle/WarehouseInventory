@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sizllle.warehouseinventory.data.SettingsPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.Product
 import kotlinx.coroutines.launch
@@ -56,9 +57,11 @@ data class OrderGroupItem(
 @Composable
 fun OrdersScreen(
     repository: WarehouseRepository,
+    markupPercent: Double = 0.0,
     refreshTrigger: Int = 0
 ) {
     val scope = rememberCoroutineScope()
+    val hasMarkup = markupPercent > 0.0
 
     var orderItems by remember { mutableStateOf<List<OrderGroupItem>>(emptyList()) }
     var totalOrderSum by remember { mutableStateOf(0.0) }
@@ -166,12 +169,17 @@ fun OrdersScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Итого к заказу:",
+                    text = if (hasMarkup) {
+                        "Итого (+${SettingsPreferences.formatPercent(markupPercent)}%):"
+                    } else {
+                        "Итого к заказу:"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium
                 )
+                val effectiveTotal = SettingsPreferences.applyMarkup(totalOrderSum, markupPercent)
                 Text(
-                    text = if (hasAnyPrice) Product.formatPrice(totalOrderSum) else "—",
+                    text = if (hasAnyPrice) Product.formatPrice(effectiveTotal) else "—",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -240,13 +248,24 @@ fun OrdersScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 if (group.price != null) {
-                                    val unitPriceText = Product.formatPrice(group.price)
-                                    val sumText = group.totalGroupPrice?.let { Product.formatPrice(it) }
+                                    val unitPriceText = Product.formatPrice(
+                                        SettingsPreferences.applyMarkup(group.price, markupPercent)
+                                    )
+                                    val sumText = group.totalGroupPrice?.let {
+                                        Product.formatPrice(
+                                            SettingsPreferences.applyMarkup(it, markupPercent)
+                                        )
+                                    }
+                                    val priceLabel = if (hasMarkup) {
+                                        "Цена (+${SettingsPreferences.formatPercent(markupPercent)}%)"
+                                    } else {
+                                        "Цена"
+                                    }
                                     Text(
                                         text = if (group.count > 1 && sumText != null) {
-                                            "Цена: $unitPriceText (сумма: $sumText)"
+                                            "$priceLabel: $unitPriceText (сумма: $sumText)"
                                         } else {
-                                            "Цена: $unitPriceText"
+                                            "$priceLabel: $unitPriceText"
                                         },
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
@@ -301,7 +320,6 @@ fun OrdersScreen(
         }
     }
 
-    // Dialog for selecting a specific item when clicking on a group of several products
     val activeGroup = selectedGroup
     if (activeGroup != null && selectedProduct == null) {
         if (activeGroup.items.size == 1) {
@@ -339,7 +357,6 @@ fun OrdersScreen(
         }
     }
 
-    // Detailed product card
     val product = selectedProduct
     if (product != null) {
         AlertDialog(
@@ -356,10 +373,22 @@ fun OrdersScreen(
                     Text("Производитель: ${product.manufacturer.ifBlank { "Не указан" }}")
                     Text("Марка машины: ${product.carBrand.ifBlank { "Не указана" }}")
                     if (product.price != null) {
-                        Text(
-                            text = "Цена: ${Product.formatPrice(product.price)}",
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        val withMarkup = SettingsPreferences.applyMarkup(product.price, markupPercent)
+                        if (hasMarkup) {
+                            Text(
+                                text = "Цена (+${SettingsPreferences.formatPercent(markupPercent)}%): ${Product.formatPrice(withMarkup)}",
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Цена без процентов: ${Product.formatPrice(product.price)}"
+                            )
+                        } else {
+                            Text(
+                                text = "Цена: ${Product.formatPrice(product.price)}",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                     Text("Локация: Стеллаж ${product.rack} — Полка ${product.shelf}")
                     Text("Время и дата добавления: ${product.createdAt.ifBlank { "Не указано" }}")
@@ -396,7 +425,6 @@ fun OrdersScreen(
         )
     }
 
-    // Quantity selection dialog when returning multiple items to the warehouse
     val groupForReturn = returnDialogGroup
     if (groupForReturn != null) {
         AlertDialog(

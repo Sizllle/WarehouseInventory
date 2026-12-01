@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.SearchField
+import com.sizllle.warehouseinventory.data.SettingsPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.Product
 import java.util.Locale
@@ -102,9 +103,11 @@ private fun matchesProductTypeFilter(
 @Composable
 fun WarehouseScreen(
     repository: WarehouseRepository,
+    markupPercent: Double = 0.0,
     refreshTrigger: Int = 0
 ) {
     val scope = rememberCoroutineScope()
+    val hasMarkup = markupPercent > 0.0
 
     val typeFilterOptions = remember {
         listOf(ALL_PRODUCT_TYPES_FILTER) + Product.PRODUCT_TYPES
@@ -369,8 +372,13 @@ fun WarehouseScreen(
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             if (group.price != null) {
+                                val displayedPrice = SettingsPreferences.applyMarkup(group.price, markupPercent)
                                 Text(
-                                    text = "Цена: ${Product.formatPrice(group.price)}",
+                                    text = if (hasMarkup) {
+                                        "Цена (+${SettingsPreferences.formatPercent(markupPercent)}%): ${Product.formatPrice(displayedPrice)}"
+                                    } else {
+                                        "Цена: ${Product.formatPrice(displayedPrice)}"
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
@@ -449,7 +457,22 @@ fun WarehouseScreen(
                     Text("Производитель: ${product.manufacturer.ifBlank { "Не указан" }}")
                     Text("Марка машины: ${product.carBrand.ifBlank { "Не указана" }}")
                     if (product.price != null) {
-                        Text("Цена: ${Product.formatPrice(product.price)}", fontWeight = FontWeight.SemiBold)
+                        val withMarkup = SettingsPreferences.applyMarkup(product.price, markupPercent)
+                        if (hasMarkup) {
+                            Text(
+                                text = "Цена (+${SettingsPreferences.formatPercent(markupPercent)}%): ${Product.formatPrice(withMarkup)}",
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Цена без процентов: ${Product.formatPrice(product.price)}"
+                            )
+                        } else {
+                            Text(
+                                text = "Цена: ${Product.formatPrice(product.price)}",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                     Text("Локация: Стеллаж ${product.rack} — Полка ${product.shelf}")
                     Text("Время и дата добавления: ${product.createdAt.ifBlank { "Не указано" }}")

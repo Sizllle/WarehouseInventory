@@ -14,18 +14,21 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import com.sizllle.warehouseinventory.data.SettingsPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.ui.AddProductScreen
 import com.sizllle.warehouseinventory.ui.OrdersScreen
 import com.sizllle.warehouseinventory.ui.TemplatesScreen
 import com.sizllle.warehouseinventory.ui.WarehouseScreen
 import com.sizllle.warehouseinventory.ui.theme.WarehouseInventoryTheme
+import com.sizllle.warehouseinventory.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,12 +42,16 @@ class MainActivity : ComponentActivity() {
         )
 
         val repository = WarehouseRepository()
+        val settingsPreferences = SettingsPreferences(applicationContext)
 
         setContent {
             WarehouseInventoryTheme {
                 var selectedTab by remember { mutableIntStateOf(0) }
                 var refreshCounter by remember { mutableIntStateOf(0) }
                 var showTemplatesScreen by remember { mutableStateOf(false) }
+                var markupPercent by remember {
+                    mutableDoubleStateOf(settingsPreferences.getPriceMarkupPercent())
+                }
 
                 Scaffold(
                     bottomBar = {
@@ -93,6 +100,20 @@ class MainActivity : ComponentActivity() {
                                 },
                                 label = { Text("Закупки") }
                             )
+                            NavigationBarItem(
+                                selected = selectedTab == 3 && !showTemplatesScreen,
+                                onClick = {
+                                    showTemplatesScreen = false
+                                    selectedTab = 3
+                                },
+                                icon = {
+                                    Icon(
+                                        painterResource(id = R.drawable.ic_settings),
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text("Настройки") }
+                            )
                         }
                     }
                 ) { innerPadding ->
@@ -106,6 +127,7 @@ class MainActivity : ComponentActivity() {
                             when (selectedTab) {
                                 0 -> WarehouseScreen(
                                     repository = repository,
+                                    markupPercent = markupPercent,
                                     refreshTrigger = refreshCounter
                                 )
 
@@ -117,7 +139,15 @@ class MainActivity : ComponentActivity() {
 
                                 2 -> OrdersScreen(
                                     repository = repository,
+                                    markupPercent = markupPercent,
                                     refreshTrigger = refreshCounter
+                                )
+
+                                3 -> SettingsScreen(
+                                    settingsPreferences = settingsPreferences,
+                                    onSettingsChanged = {
+                                        markupPercent = settingsPreferences.getPriceMarkupPercent()
+                                    }
                                 )
                             }
                         }

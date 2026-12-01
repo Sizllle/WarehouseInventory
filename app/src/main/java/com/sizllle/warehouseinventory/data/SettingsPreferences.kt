@@ -1,0 +1,50 @@
+package com.sizllle.warehouseinventory.data
+
+import android.content.Context
+import com.sizllle.warehouseinventory.model.Product
+import java.util.Locale
+
+class SettingsPreferences(context: Context) {
+    private val prefs = context.getSharedPreferences("warehouse_settings", Context.MODE_PRIVATE)
+
+    fun getPriceMarkupPercent(): Double {
+        val raw = prefs.getFloat(KEY_PRICE_MARKUP_PERCENT, 0f).toDouble()
+        return if (raw.isFinite() && raw > 0.0) raw else 0.0
+    }
+
+    fun setPriceMarkupPercent(percent: Double) {
+        val clean = if (percent.isFinite() && percent > 0.0) percent else 0.0
+        prefs.edit().putFloat(KEY_PRICE_MARKUP_PERCENT, clean.toFloat()).apply()
+    }
+
+    companion object {
+        private const val KEY_PRICE_MARKUP_PERCENT = "price_markup_percent"
+
+        fun applyMarkup(basePrice: Double?, markupPercent: Double): Double? {
+            if (basePrice == null) return null
+            if (!markupPercent.isFinite() || markupPercent <= 0.0) return basePrice
+            return basePrice * (1.0 + markupPercent / 100.0)
+        }
+
+        fun formatPercent(percent: Double): String {
+            if (!percent.isFinite() || percent <= 0.0) return "0"
+            return if (percent % 1.0 == 0.0) {
+                percent.toLong().toString()
+            } else {
+                String.format(Locale.getDefault(), "%.1f", percent)
+            }
+        }
+
+        fun parsePercentOrNull(raw: String): Double? {
+            val normalized = raw.trim().replace(',', '.').replace("%", "").trim()
+            if (normalized.isEmpty()) return 0.0
+            val parsed = normalized.toDoubleOrNull() ?: return null
+            return if (parsed.isFinite() && parsed >= 0.0) parsed else null
+        }
+
+        fun formatWithMarkup(basePrice: Double?, markupPercent: Double): String {
+            val effective = applyMarkup(basePrice, markupPercent) ?: return ""
+            return Product.formatPrice(effective)
+        }
+    }
+}
