@@ -51,6 +51,74 @@ import com.sizllle.warehouseinventory.model.Product
 import com.sizllle.warehouseinventory.model.ProductTemplate
 import kotlinx.coroutines.launch
 
+private const val ALL_TEMPLATE_TYPES = "Все типы"
+private const val ALL_TEMPLATE_MANUFACTURERS = "Все производители"
+private const val ALL_TEMPLATE_BRANDS = "Все марки"
+private const val ALL_TEMPLATE_MODELS = "Все модели"
+
+private fun templateVehiclesText(tpl: ProductTemplate): String {
+    return tpl.vehicleCompatibilities
+        .mapNotNull { it.formattedLabel().takeIf { s -> s.isNotBlank() } }
+        .joinToString(" • ")
+        .ifBlank { tpl.carBrand.trim() }
+}
+
+private fun matchesTemplateFilters(
+    tpl: ProductTemplate,
+    boxQuery: String,
+    typeFilter: String,
+    manufacturerFilter: String,
+    brandFilter: String,
+    modelFilter: String
+): Boolean {
+    val q = boxQuery.trim().lowercase()
+    if (q.isNotEmpty() && !tpl.boxCode.lowercase().contains(q)) {
+        return false
+    }
+
+    if (typeFilter != ALL_TEMPLATE_TYPES) {
+        val tplType = tpl.productType.trim()
+        val matchesType = if (typeFilter.equals("Не указано", ignoreCase = true)) {
+            tplType.isEmpty() || tplType.equals("Не указано", ignoreCase = true)
+        } else {
+            tplType.equals(typeFilter, ignoreCase = true)
+        }
+        if (!matchesType) return false
+    }
+
+    if (manufacturerFilter != ALL_TEMPLATE_MANUFACTURERS) {
+        val tplManuf = tpl.manufacturer.trim()
+        val matchesManuf = if (manufacturerFilter.equals("Не указано", ignoreCase = true)) {
+            tplManuf.isEmpty() || tplManuf.equals("Не указано", ignoreCase = true)
+        } else {
+            tplManuf.equals(manufacturerFilter, ignoreCase = true)
+        }
+        if (!matchesManuf) return false
+    }
+
+    if (brandFilter != ALL_TEMPLATE_BRANDS) {
+        val compatList = if (tpl.vehicleCompatibilities.isNotEmpty()) {
+            tpl.vehicleCompatibilities
+        } else if (tpl.carBrand.isNotBlank()) {
+            listOf(CarCompatibility(brand = tpl.carBrand.trim(), models = emptyList()))
+        } else {
+            emptyList()
+        }
+
+        val matchingEntries = compatList.filter { it.brand.equals(brandFilter, ignoreCase = true) }
+        if (matchingEntries.isEmpty()) return false
+
+        if (modelFilter != ALL_TEMPLATE_MODELS) {
+            val hasModel = matchingEntries.any { entry ->
+                entry.models.any { it.equals(modelFilter, ignoreCase = true) }
+            }
+            if (!hasModel) return false
+        }
+    }
+
+    return true
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TemplatesScreen(
@@ -60,10 +128,79 @@ fun TemplatesScreen(
 ) {
     val scope = rememberCoroutineScope()
 
+    val typeFilterOptions = remember {
+        listOf(ALL_TEMPLATE_TYPES) + Product.PRODUCT_TYPES
+    }
+    val manufacturerFilterOptions = remember {
+        listOf(ALL_TEMPLATE_MANUFACTURERS) + Product.MANUFACTURERS
+    }
+    val brandFilterOptions = remember {
+        listOf(ALL_TEMPLATE_BRANDS) + Product.CAR_BRANDS.filterNot {
+            it.equals("Не указано", ignoreCase = true)
+        }
+    }
+
     var templates by remember { mutableStateOf<List<ProductTemplate>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
+
+    // Search and filters
+    var boxQuery by remember { mutableStateOf("") }
+    var selectedTypeFilter by remember { mutableStateOf(ALL_TEMPLATE_TYPES) }
+    var typeFilterExpanded by remember { mutableStateOf(false) }
+
+    var selectedManufacturerFilter by remember { mutableStateOf(ALL_TEMPLATE_MANUFACTURERS) }
+    var manufacturerFilterExpanded by remember { mutableStateOf(false) }
+
+    var selectedBrandFilter by remember { mutableStateOf(ALL_TEMPLATE_BRANDS) }
+    var brandFilterExpanded by remember { mutableStateOf(false) }
+
+    var selectedModelFilter by remember { mutableStateOf(ALL_TEMPLATE_MODELS) }
+    var modelFilterExpanded by remember { mutableStateOf(false) }
+
+    val availableModelsForFilter = remember(templates, selectedBrandFilter) {
+        if (selectedBrandFilter == ALL_TEMPLATE_BRANDS) {
+            emptyList()
+        } else {
+            val fromCatalog = Product.CAR_MODELS_BY_BRAND[selectedBrandFilter].orEmpty()
+            val fromTemplates = templates.flatMap { tpl ->
+                tpl.vehicleCompatibilities
+                    .filter { it.brand.equals(selectedBrandFilter, ignoreCase = true) }
+                    .flatMap { it.models }
+            }
+            (fromCatalog + fromTemplates)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        }
+    }
+
+    val filteredTemplates = remember(
+        templates,
+        boxQuery,
+        selectedTypeFilter,
+        selectedManufacturerFilter,
+        selectedBrandFilter,
+        selectedModelFilter
+    ) {
+        templates.filter { tpl ->
+            matchesTemplateFilters(
+                tpl = tpl,
+                boxQuery = boxQuery,
+                typeFilter = selectedTypeFilter,
+                manufacturerFilter = selectedManufacturerFilter,
+                brandFilter = selectedBrandFilter,
+                modelFilter = selectedModelFilter
+            )
+        }
+    }
+
+    val hasActiveFilters = boxQuery.isNotBlank() ||
+            selectedTypeFilter != ALL_TEMPLATE_TYPES ||
+            selectedManufacturerFilter != ALL_TEMPLATE_MANUFACTURERS ||
+            selectedBrandFilter != ALL_TEMPLATE_BRANDS ||
+            selectedModelFilter != ALL_TEMPLATE_MODELS
 
     var detailTemplate by remember { mutableStateOf<ProductTemplate?>(null) }
     var editingTemplate by remember { mutableStateOf<ProductTemplate?>(null) }
@@ -81,6 +218,14 @@ fun TemplatesScreen(
                 .onFailure { errorMessage = it.localizedMessage ?: "Ошибка загрузки шаблонов" }
             isLoading = false
         }
+    }
+
+    fun resetFilters() {
+        boxQuery = ""
+        selectedTypeFilter = ALL_TEMPLATE_TYPES
+        selectedManufacturerFilter = ALL_TEMPLATE_MANUFACTURERS
+        selectedBrandFilter = ALL_TEMPLATE_BRANDS
+        selectedModelFilter = ALL_TEMPLATE_MODELS
     }
 
     LaunchedEffect(Unit) {
@@ -118,6 +263,180 @@ fun TemplatesScreen(
             Text("+ Создать шаблон")
         }
 
+        // Search by box code
+        OutlinedTextField(
+            value = boxQuery,
+            onValueChange = { boxQuery = it },
+            label = { Text("Поиск по коду коробки") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Фильтры по типу товара и производителю
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ExposedDropdownMenuBox(
+                expanded = typeFilterExpanded,
+                onExpandedChange = { typeFilterExpanded = !typeFilterExpanded },
+                modifier = Modifier.weight(1f)
+            ) {
+                OutlinedTextField(
+                    value = selectedTypeFilter,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Тип товара") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeFilterExpanded) },
+                    modifier = Modifier
+                        .menuAnchor()
+                        .fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    expanded = typeFilterExpanded,
+                    onDismissRequest = { typeFilterExpanded = false }
+                ) {
+                    typeFilterOptions.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option) },
+                            onClick = {
+                                selectedTypeFilter = option
+                                typeFilterExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            ExposedDropdownMenuBox(
+                expanded = manufacturerFilterExpanded,
+                onExpandedChange = { manufacturerFilterExpanded = !manufacturerFilterExpanded },
+                modifier = Modifier.weight(1f)
+            ) {
+                OutlinedTextField(
+                    value = selectedManufacturerFilter,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Производитель") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = manufacturerFilterExpanded) },
+                    modifier = Modifier
+                        .menuAnchor()
+                        .fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    expanded = manufacturerFilterExpanded,
+                    onDismissRequest = { manufacturerFilterExpanded = false }
+                ) {
+                    manufacturerFilterOptions.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option) },
+                            onClick = {
+                                selectedManufacturerFilter = option
+                                manufacturerFilterExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Фильтры по марке и модели машины
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ExposedDropdownMenuBox(
+                expanded = brandFilterExpanded,
+                onExpandedChange = { brandFilterExpanded = !brandFilterExpanded },
+                modifier = Modifier.weight(1f)
+            ) {
+                OutlinedTextField(
+                    value = selectedBrandFilter,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Марка машины") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = brandFilterExpanded) },
+                    modifier = Modifier
+                        .menuAnchor()
+                        .fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    expanded = brandFilterExpanded,
+                    onDismissRequest = { brandFilterExpanded = false }
+                ) {
+                    brandFilterOptions.forEach { brand ->
+                        DropdownMenuItem(
+                            text = { Text(brand) },
+                            onClick = {
+                                if (!selectedBrandFilter.equals(brand, ignoreCase = true)) {
+                                    selectedModelFilter = ALL_TEMPLATE_MODELS
+                                }
+                                selectedBrandFilter = brand
+                                brandFilterExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            ExposedDropdownMenuBox(
+                expanded = modelFilterExpanded && selectedBrandFilter != ALL_TEMPLATE_BRANDS,
+                onExpandedChange = {
+                    if (selectedBrandFilter != ALL_TEMPLATE_BRANDS) {
+                        modelFilterExpanded = !modelFilterExpanded
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                OutlinedTextField(
+                    value = selectedModelFilter,
+                    onValueChange = {},
+                    readOnly = true,
+                    enabled = selectedBrandFilter != ALL_TEMPLATE_BRANDS,
+                    label = { Text("Модель машины") },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(
+                            expanded = modelFilterExpanded && selectedBrandFilter != ALL_TEMPLATE_BRANDS
+                        )
+                    },
+                    modifier = Modifier
+                        .menuAnchor()
+                        .fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    expanded = modelFilterExpanded && selectedBrandFilter != ALL_TEMPLATE_BRANDS,
+                    onDismissRequest = { modelFilterExpanded = false }
+                ) {
+                    (listOf(ALL_TEMPLATE_MODELS) + availableModelsForFilter).forEach { modelOpt ->
+                        DropdownMenuItem(
+                            text = { Text(modelOpt) },
+                            onClick = {
+                                selectedModelFilter = modelOpt
+                                modelFilterExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (hasActiveFilters) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Найдено шаблонов: ${filteredTemplates.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = { resetFilters() }) {
+                    Text("Сбросить фильтры")
+                }
+            }
+        }
+
         if (infoMessage != null) {
             Text(
                 text = infoMessage!!,
@@ -141,23 +460,20 @@ fun TemplatesScreen(
             ) {
                 CircularProgressIndicator()
             }
-        } else if (templates.isEmpty()) {
+        } else if (filteredTemplates.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Шаблонов пока нет")
+                Text(if (templates.isEmpty()) "Шаблонов пока нет" else "Шаблоны не найдены")
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(templates, key = { it.id }) { tpl ->
-                    val vehiclesPreview = tpl.vehicleCompatibilities
-                        .mapNotNull { it.formattedLabel().takeIf { s -> s.isNotBlank() } }
-                        .joinToString(" • ")
-                        .ifBlank { tpl.carBrand }
+                items(filteredTemplates, key = { it.id }) { tpl ->
+                    val vehiclesPreview = templateVehiclesText(tpl)
 
                     Card(
                         modifier = Modifier
@@ -175,6 +491,13 @@ fun TemplatesScreen(
                                         if (tpl.productType.isNotBlank()) " • ${tpl.productType}" else "",
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            if (tpl.manufacturer.isNotBlank()) {
+                                Text(
+                                    text = "Производитель: ${tpl.manufacturer}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             if (vehiclesPreview.isNotBlank()) {
                                 Text(
                                     text = "Автомобили: $vehiclesPreview",
@@ -212,10 +535,7 @@ fun TemplatesScreen(
 
     val selected = detailTemplate
     if (selected != null) {
-        val vehiclesText = selected.vehicleCompatibilities
-            .mapNotNull { it.formattedLabel().takeIf { s -> s.isNotBlank() } }
-            .joinToString(" • ")
-            .ifBlank { selected.carBrand }
+        val vehiclesText = templateVehiclesText(selected)
 
         AlertDialog(
             onDismissRequest = { detailTemplate = null },
@@ -447,7 +767,6 @@ fun TemplatesScreen(
                         }
                     }
 
-                    // Car brands and models editor in the template
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -775,7 +1094,6 @@ fun TemplatesScreen(
         )
     }
 
-    // Question after template edits: should it be applied to already existing products by box code or not
     val tplToApply = pendingApplyToProductsTemplate
     if (tplToApply != null) {
         AlertDialog(
