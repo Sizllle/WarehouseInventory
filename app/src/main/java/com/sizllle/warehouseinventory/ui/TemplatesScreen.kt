@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,11 +21,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -42,26 +46,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.WarehouseRepository
+import com.sizllle.warehouseinventory.model.CarCompatibility
 import com.sizllle.warehouseinventory.model.Product
 import com.sizllle.warehouseinventory.model.ProductTemplate
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TemplatesScreen(
     repository: WarehouseRepository,
-    onBackToAdd: () -> Unit
+    onBackToAdd: () -> Unit,
+    onProductsUpdated: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
 
     var templates by remember { mutableStateOf<List<ProductTemplate>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
 
     var detailTemplate by remember { mutableStateOf<ProductTemplate?>(null) }
     var editingTemplate by remember { mutableStateOf<ProductTemplate?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ProductTemplate?>(null) }
+    var pendingApplyToProductsTemplate by remember { mutableStateOf<ProductTemplate?>(null) }
     var isBusy by remember { mutableStateOf(false) }
 
     fun loadTemplates() {
@@ -103,10 +111,19 @@ fun TemplatesScreen(
             onClick = {
                 editingTemplate = null
                 isCreatingNew = true
+                infoMessage = null
             },
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("+ Создать шаблон")
+        }
+
+        if (infoMessage != null) {
+            Text(
+                text = infoMessage!!,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
 
         if (errorMessage != null) {
@@ -137,6 +154,11 @@ fun TemplatesScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(templates, key = { it.id }) { tpl ->
+                    val vehiclesPreview = tpl.vehicleCompatibilities
+                        .mapNotNull { it.formattedLabel().takeIf { s -> s.isNotBlank() } }
+                        .joinToString(" • ")
+                        .ifBlank { tpl.carBrand }
+
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -153,6 +175,13 @@ fun TemplatesScreen(
                                         if (tpl.productType.isNotBlank()) " • ${tpl.productType}" else "",
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            if (vehiclesPreview.isNotBlank()) {
+                                Text(
+                                    text = "Автомобили: $vehiclesPreview",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             if (tpl.price != null) {
                                 Text(
                                     text = "Цена: ${Product.formatPrice(tpl.price)}",
@@ -183,6 +212,11 @@ fun TemplatesScreen(
 
     val selected = detailTemplate
     if (selected != null) {
+        val vehiclesText = selected.vehicleCompatibilities
+            .mapNotNull { it.formattedLabel().takeIf { s -> s.isNotBlank() } }
+            .joinToString(" • ")
+            .ifBlank { selected.carBrand }
+
         AlertDialog(
             onDismissRequest = { detailTemplate = null },
             title = { Text("Шаблон: ${selected.boxCode}") },
@@ -192,7 +226,7 @@ fun TemplatesScreen(
                     Text("Код детали: ${selected.detailCode.ifBlank { "Не указан" }}")
                     Text("Тип товара: ${selected.productType.ifBlank { "Не указан" }}")
                     Text("Производитель: ${selected.manufacturer.ifBlank { "Не указан" }}")
-                    Text("Марка машины: ${selected.carBrand.ifBlank { "Не указана" }}")
+                    Text("Автомобили: ${vehiclesText.ifBlank { "Не указаны" }}")
                     if (selected.price != null) {
                         Text("Цена: ${Product.formatPrice(selected.price)}")
                     }
@@ -246,6 +280,17 @@ fun TemplatesScreen(
 
     if (isCreatingNew || editingTemplate != null) {
         val current = editingTemplate
+        val initialCompat = remember(current, isCreatingNew) {
+            when {
+                current == null -> emptyList()
+                current.vehicleCompatibilities.isNotEmpty() -> current.vehicleCompatibilities
+                current.carBrand.isNotBlank() -> listOf(
+                    CarCompatibility(brand = current.carBrand, models = emptyList())
+                )
+                else -> emptyList()
+            }
+        }
+
         var boxCode by remember(current, isCreatingNew) { mutableStateOf(current?.boxCode.orEmpty()) }
         var detailCode by remember(current, isCreatingNew) { mutableStateOf(current?.detailCode.orEmpty()) }
         var productType by remember(current, isCreatingNew) {
@@ -254,13 +299,21 @@ fun TemplatesScreen(
             )
         }
         var productTypeExpanded by remember { mutableStateOf(false) }
-        var manufacturer by remember(current, isCreatingNew) { mutableStateOf(current?.manufacturer.orEmpty()) }
-        var carBrand by remember(current, isCreatingNew) {
+
+        var manufacturer by remember(current, isCreatingNew) {
             mutableStateOf(
-                current?.carBrand?.takeIf { it.isNotBlank() } ?: Product.CAR_BRANDS.first()
+                current?.manufacturer?.takeIf { it.isNotBlank() } ?: Product.MANUFACTURERS.first()
             )
         }
-        var carBrandExpanded by remember { mutableStateOf(false) }
+        var manufacturerExpanded by remember { mutableStateOf(false) }
+
+        var compatibilities by remember(current, isCreatingNew) { mutableStateOf(initialCompat) }
+        var selectedBrand by remember(current, isCreatingNew) { mutableStateOf(Product.CAR_BRANDS.first()) }
+        var brandDropdownExpanded by remember { mutableStateOf(false) }
+        var selectedModels by remember(current, isCreatingNew) { mutableStateOf<List<String>>(emptyList()) }
+        var customModelText by remember(current, isCreatingNew) { mutableStateOf("") }
+        var vehicleError by remember { mutableStateOf<String?>(null) }
+
         var priceText by remember(current, isCreatingNew) {
             mutableStateOf(Product.formatPrice(current?.price))
         }
@@ -271,6 +324,38 @@ fun TemplatesScreen(
         var shelf by remember(current, isCreatingNew) { mutableIntStateOf(current?.defaultShelf ?: 1) }
         var shelfExpanded by remember { mutableStateOf(false) }
         var formError by remember { mutableStateOf<String?>(null) }
+
+        val availableModelsForBrand = remember(selectedBrand) {
+            Product.CAR_MODELS_BY_BRAND[selectedBrand].orEmpty()
+        }
+
+        fun addBrandAndModels() {
+            val cleanBrand = selectedBrand.trim()
+            if (cleanBrand.isEmpty() || cleanBrand.equals("Не указано", ignoreCase = true)) {
+                vehicleError = "Выберите марку машины"
+                return
+            }
+            val extraModels = customModelText
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            val combinedModels = (selectedModels + extraModels).distinct()
+
+            val existingIdx = compatibilities.indexOfFirst {
+                it.brand.equals(cleanBrand, ignoreCase = true)
+            }
+            compatibilities = if (existingIdx >= 0) {
+                val item = compatibilities[existingIdx]
+                compatibilities.toMutableList().apply {
+                    this[existingIdx] = item.copy(models = (item.models + combinedModels).distinct())
+                }
+            } else {
+                compatibilities + CarCompatibility(brand = cleanBrand, models = combinedModels)
+            }
+            selectedModels = emptyList()
+            customModelText = ""
+            vehicleError = null
+        }
 
         AlertDialog(
             onDismissRequest = {
@@ -331,42 +416,170 @@ fun TemplatesScreen(
                             }
                         }
                     }
-                    OutlinedTextField(
-                        value = manufacturer,
-                        onValueChange = { manufacturer = it },
-                        label = { Text("Производитель") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+
                     ExposedDropdownMenuBox(
-                        expanded = carBrandExpanded,
-                        onExpandedChange = { carBrandExpanded = !carBrandExpanded }
+                        expanded = manufacturerExpanded,
+                        onExpandedChange = { manufacturerExpanded = !manufacturerExpanded }
                     ) {
                         OutlinedTextField(
-                            value = carBrand,
+                            value = manufacturer,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Марка машины") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = carBrandExpanded) },
+                            label = { Text("Производитель") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = manufacturerExpanded) },
                             modifier = Modifier
                                 .menuAnchor()
                                 .fillMaxWidth()
                         )
                         ExposedDropdownMenu(
-                            expanded = carBrandExpanded,
-                            onDismissRequest = { carBrandExpanded = false }
+                            expanded = manufacturerExpanded,
+                            onDismissRequest = { manufacturerExpanded = false }
                         ) {
-                            Product.CAR_BRANDS.forEach { brand ->
+                            Product.MANUFACTURERS.forEach { option ->
                                 DropdownMenuItem(
-                                    text = { Text(brand) },
+                                    text = { Text(option) },
                                     onClick = {
-                                        carBrand = brand
-                                        carBrandExpanded = false
+                                        manufacturer = option
+                                        manufacturerExpanded = false
                                     }
                                 )
                             }
                         }
                     }
+
+                    // Car brands and models editor in the template
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Марки и модели машин",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            ExposedDropdownMenuBox(
+                                expanded = brandDropdownExpanded,
+                                onExpandedChange = { brandDropdownExpanded = !brandDropdownExpanded }
+                            ) {
+                                OutlinedTextField(
+                                    value = selectedBrand,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Марка машины") },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = brandDropdownExpanded) },
+                                    modifier = Modifier
+                                        .menuAnchor()
+                                        .fillMaxWidth()
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = brandDropdownExpanded,
+                                    onDismissRequest = { brandDropdownExpanded = false }
+                                ) {
+                                    Product.CAR_BRANDS.forEach { brandOption ->
+                                        DropdownMenuItem(
+                                            text = { Text(brandOption) },
+                                            onClick = {
+                                                if (!selectedBrand.equals(brandOption, ignoreCase = true)) {
+                                                    selectedModels = emptyList()
+                                                }
+                                                selectedBrand = brandOption
+                                                brandDropdownExpanded = false
+                                                vehicleError = null
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (!selectedBrand.equals("Не указано", ignoreCase = true)) {
+                                if (availableModelsForBrand.isNotEmpty()) {
+                                    Text(
+                                        text = "Модели $selectedBrand:",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        availableModelsForBrand.forEach { modelName ->
+                                            val isPicked = selectedModels.any {
+                                                it.equals(modelName, ignoreCase = true)
+                                            }
+                                            FilterChip(
+                                                selected = isPicked,
+                                                onClick = {
+                                                    selectedModels = if (isPicked) {
+                                                        selectedModels.filterNot {
+                                                            it.equals(modelName, ignoreCase = true)
+                                                        }
+                                                    } else {
+                                                        selectedModels + modelName
+                                                    }
+                                                },
+                                                label = { Text(modelName) }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = customModelText,
+                                    onValueChange = { customModelText = it },
+                                    label = { Text("Свои модели (через запятую)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                OutlinedButton(
+                                    onClick = { addBrandAndModels() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("+ Добавить марку/модели в список")
+                                }
+                            }
+
+                            if (vehicleError != null) {
+                                Text(
+                                    text = vehicleError!!,
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+
+                            if (compatibilities.isNotEmpty()) {
+                                compatibilities.forEachIndexed { idx, entry ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "• ${entry.formattedLabel()}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                compatibilities = compatibilities.filterIndexed { i, _ -> i != idx }
+                                            }
+                                        ) {
+                                            Text("Убрать")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = priceText,
                         onValueChange = {
@@ -488,47 +701,59 @@ fun TemplatesScreen(
                             return@Button
                         }
                         val parsedPrice = Product.parsePriceOrNull(priceText)
+                        val cleanManufacturer = if (manufacturer == "Не указано") "" else manufacturer.trim()
+                        val primaryBrand = compatibilities.firstOrNull()?.brand.orEmpty()
+
                         isBusy = true
                         scope.launch {
-                            val actionResult = if (current == null) {
+                            if (current == null) {
                                 repository.createTemplate(
                                     boxCode = boxCode,
                                     detailCode = detailCode,
                                     productType = productType,
-                                    manufacturer = manufacturer,
-                                    carBrand = carBrand,
+                                    manufacturer = cleanManufacturer,
+                                    carBrand = primaryBrand,
+                                    vehicleCompatibilities = compatibilities,
                                     characteristics = characteristics,
                                     note = note,
                                     price = parsedPrice,
                                     defaultRack = rack,
                                     defaultShelf = shelf
-                                )
-                            } else {
-                                repository.updateTemplate(
-                                    current.copy(
-                                        boxCode = boxCode.trim(),
-                                        detailCode = detailCode.trim(),
-                                        productType = if (productType == "Не указано") "" else productType.trim(),
-                                        manufacturer = manufacturer.trim(),
-                                        carBrand = if (carBrand == "Не указано") "" else carBrand.trim(),
-                                        characteristics = characteristics.trim(),
-                                        note = Product.limitWords(note),
-                                        price = parsedPrice,
-                                        defaultRack = rack,
-                                        defaultShelf = shelf
-                                    )
-                                )
-                            }
-                            isBusy = false
-                            actionResult
-                                .onSuccess {
+                                ).onSuccess {
+                                    isBusy = false
                                     isCreatingNew = false
-                                    editingTemplate = null
+                                    infoMessage = "Шаблон сохранён"
                                     loadTemplates()
-                                }
-                                .onFailure { err ->
+                                }.onFailure { err ->
+                                    isBusy = false
                                     formError = err.localizedMessage ?: "Ошибка сохранения шаблона"
                                 }
+                            } else {
+                                val updatedTpl = current.copy(
+                                    boxCode = boxCode.trim(),
+                                    detailCode = detailCode.trim(),
+                                    productType = if (productType == "Не указано") "" else productType.trim(),
+                                    manufacturer = cleanManufacturer,
+                                    carBrand = primaryBrand,
+                                    vehicleCompatibilities = compatibilities,
+                                    characteristics = characteristics.trim(),
+                                    note = Product.limitWords(note),
+                                    price = parsedPrice,
+                                    defaultRack = rack,
+                                    defaultShelf = shelf
+                                )
+                                repository.updateTemplate(updatedTpl)
+                                    .onSuccess {
+                                        isBusy = false
+                                        editingTemplate = null
+                                        pendingApplyToProductsTemplate = updatedTpl
+                                        loadTemplates()
+                                    }
+                                    .onFailure { err ->
+                                        isBusy = false
+                                        formError = err.localizedMessage ?: "Ошибка сохранения шаблона"
+                                    }
+                            }
                         }
                     },
                     enabled = !isBusy
@@ -545,6 +770,57 @@ fun TemplatesScreen(
                     enabled = !isBusy
                 ) {
                     Text("Отмена")
+                }
+            }
+        )
+    }
+
+    // Question after template edits: should it be applied to already existing products by box code or not
+    val tplToApply = pendingApplyToProductsTemplate
+    if (tplToApply != null) {
+        AlertDialog(
+            onDismissRequest = { if (!isBusy) pendingApplyToProductsTemplate = null },
+            title = { Text("Применить к существующим товарам?") },
+            text = {
+                Text(
+                    "Шаблон для кода коробки «${tplToApply.boxCode}» обновлён. " +
+                            "Применить эти изменения к уже существующим товарам по этому коду коробки?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isBusy = true
+                        scope.launch {
+                            repository.applyTemplateChangesToProducts(
+                                boxCode = tplToApply.boxCode,
+                                template = tplToApply
+                            ).onSuccess { updatedCount ->
+                                isBusy = false
+                                pendingApplyToProductsTemplate = null
+                                infoMessage = "Изменения применены к товарам по коду «${tplToApply.boxCode}» ($updatedCount шт.)"
+                                onProductsUpdated()
+                            }.onFailure { err ->
+                                isBusy = false
+                                pendingApplyToProductsTemplate = null
+                                errorMessage = err.localizedMessage ?: "Не удалось обновить товары"
+                            }
+                        }
+                    },
+                    enabled = !isBusy
+                ) {
+                    Text(if (isBusy) "Применение..." else "Да, применить")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        pendingApplyToProductsTemplate = null
+                        infoMessage = "Изменения сохранены только в шаблоне"
+                    },
+                    enabled = !isBusy
+                ) {
+                    Text("Нет, только шаблон")
                 }
             }
         )

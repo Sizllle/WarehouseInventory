@@ -39,6 +39,11 @@ class WarehouseRepository(
         return if (trimmed.isEmpty() || trimmed.equals("не указано", ignoreCase = true)) "" else trimmed
     }
 
+    private fun normalizeManufacturer(manufacturer: String): String {
+        val trimmed = manufacturer.trim()
+        return if (trimmed.isEmpty() || trimmed.equals("не указано", ignoreCase = true)) "" else trimmed
+    }
+
     private fun normalizeCompatibilities(
         compatibilities: List<CarCompatibility>,
         fallbackBrand: String
@@ -194,6 +199,7 @@ class WarehouseRepository(
             }
 
             val cleanProductType = normalizeProductType(productType)
+            val cleanManufacturer = normalizeManufacturer(manufacturer)
             val normalizedCompat = normalizeCompatibilities(vehicleCompatibilities, carBrand)
             val cleanCarBrand = normalizedCompat.firstOrNull()?.brand
                 ?: if (carBrand == "Не указано") "" else carBrand.trim()
@@ -208,7 +214,7 @@ class WarehouseRepository(
                 boxCode = cleanBoxCode,
                 detailCode = detailCode,
                 productType = cleanProductType,
-                manufacturer = manufacturer,
+                manufacturer = cleanManufacturer,
                 compatibilities = normalizedCompat,
                 note = cleanNote
             )
@@ -258,8 +264,8 @@ class WarehouseRepository(
                     "detailCodeLower" to detailCode.trim().lowercase(),
                     "productType" to cleanProductType,
                     "productTypeLower" to cleanProductType.lowercase(),
-                    "manufacturer" to manufacturer.trim(),
-                    "manufacturerLower" to manufacturer.trim().lowercase(),
+                    "manufacturer" to cleanManufacturer,
+                    "manufacturerLower" to cleanManufacturer.lowercase(),
                     "carBrand" to cleanCarBrand,
                     "carBrandLower" to cleanCarBrand.lowercase(),
                     "vehicleCompatibilities" to compatibilitiesToFirestore(normalizedCompat),
@@ -278,6 +284,209 @@ class WarehouseRepository(
 
             batch.commit().await()
             Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateProduct(
+        targetProduct: Product,
+        boxCode: String,
+        detailCode: String,
+        productType: String,
+        manufacturer: String,
+        vehicleCompatibilities: List<CarCompatibility>,
+        characteristics: String,
+        note: String,
+        price: Double?,
+        rack: Int,
+        shelf: Int,
+        applyToAllInBox: Boolean,
+        updateTemplate: Boolean
+    ): Result<Unit> {
+        return try {
+            val cleanBoxCode = boxCode.trim()
+            if (cleanBoxCode.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Код коробки обязателен"))
+            }
+            if (targetProduct.id.isBlank()) {
+                return Result.failure(IllegalArgumentException("Некорректный ID товара"))
+            }
+            if (price != null && price < 0.0) {
+                return Result.failure(IllegalArgumentException("Цена не может быть отрицательной"))
+            }
+
+            val cleanDetailCode = detailCode.trim()
+            val cleanProductType = normalizeProductType(productType)
+            val cleanManufacturer = normalizeManufacturer(manufacturer)
+            val normalizedCompat = normalizeCompatibilities(vehicleCompatibilities, targetProduct.carBrand)
+            val cleanCarBrand = normalizedCompat.firstOrNull()?.brand.orEmpty()
+            val cleanNote = Product.limitWords(note)
+            val cleanCharacteristics = characteristics.trim()
+            val compatFirestore = compatibilitiesToFirestore(normalizedCompat)
+            val keywords = buildKeywords(
+                boxCode = cleanBoxCode,
+                detailCode = cleanDetailCode,
+                productType = cleanProductType,
+                manufacturer = cleanManufacturer,
+                compatibilities = normalizedCompat,
+                note = cleanNote
+            )
+
+            val collection = productsCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            val db = firestore
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+
+            val batch = db.batch()
+
+            val docsToUpdate = if (applyToAllInBox) {
+                val oldLower = targetProduct.boxCode.trim().lowercase()
+                val snapshot = collection
+                    .whereEqualTo("boxCodeLower", oldLower)
+                    .get()
+                    .await()
+                if (snapshot.documents.isEmpty()) {
+                    listOf(collection.document(targetProduct.id))
+                } else {
+                    snapshot.documents.map { it.reference }
+                }
+            } else {
+                listOf(collection.document(targetProduct.id))
+            }
+
+            for (docRef in docsToUpdate) {
+                val updates = mutableMapOf<String, Any?>(
+                    "boxCode" to cleanBoxCode,
+                    "boxCodeLower" to cleanBoxCode.lowercase(),
+                    "detailCode" to cleanDetailCode,
+                    "detailCodeLower" to cleanDetailCode.lowercase(),
+                    "productType" to cleanProductType,
+                    "productTypeLower" to cleanProductType.lowercase(),
+                    "manufacturer" to cleanManufacturer,
+                    "manufacturerLower" to cleanManufacturer.lowercase(),
+                    "carBrand" to cleanCarBrand,
+                    "carBrandLower" to cleanCarBrand.lowercase(),
+                    "vehicleCompatibilities" to compatFirestore,
+                    "characteristics" to cleanCharacteristics,
+                    "note" to cleanNote,
+                    "price" to price,
+                    "searchKeywords" to keywords
+                )
+                if (!applyToAllInBox || docRef.id == targetProduct.id) {
+                    updates["rack"] = rack
+                    updates["shelf"] = shelf
+                }
+                batch.update(docRef, updates)
+            }
+
+            if (updateTemplate) {
+                val tplCollection = templatesCollection
+                    ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+                val existingTplSnapshot = tplCollection
+                    .whereEqualTo("boxCodeLower", cleanBoxCode.lowercase())
+                    .limit(1)
+                    .get()
+                    .await()
+                val existingTplDoc = existingTplSnapshot.documents.firstOrNull()
+                val tplData = hashMapOf<String, Any?>(
+                    "boxCode" to cleanBoxCode,
+                    "boxCodeLower" to cleanBoxCode.lowercase(),
+                    "detailCode" to cleanDetailCode,
+                    "productType" to cleanProductType,
+                    "manufacturer" to cleanManufacturer,
+                    "carBrand" to cleanCarBrand,
+                    "vehicleCompatibilities" to compatFirestore,
+                    "characteristics" to cleanCharacteristics,
+                    "note" to cleanNote,
+                    "price" to price,
+                    "defaultRack" to rack,
+                    "defaultShelf" to shelf
+                )
+                if (existingTplDoc != null) {
+                    batch.set(existingTplDoc.reference, tplData)
+                } else {
+                    batch.set(tplCollection.document(), tplData)
+                }
+            }
+
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun applyTemplateChangesToProducts(
+        boxCode: String,
+        template: ProductTemplate
+    ): Result<Int> {
+        return try {
+            val cleanBoxCode = boxCode.trim()
+            if (cleanBoxCode.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Код коробки пуст"))
+            }
+
+            val collection = productsCollection
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+            val db = firestore
+                ?: return Result.failure(IllegalStateException("Firestore не доступен"))
+
+            val snapshot = collection
+                .whereEqualTo("boxCodeLower", cleanBoxCode.lowercase())
+                .get()
+                .await()
+
+            if (snapshot.documents.isEmpty()) {
+                return Result.success(0)
+            }
+
+            val cleanProductType = normalizeProductType(template.productType)
+            val cleanManufacturer = normalizeManufacturer(template.manufacturer)
+            val normalizedCompat = normalizeCompatibilities(
+                template.vehicleCompatibilities,
+                template.carBrand
+            )
+            val cleanCarBrand = normalizedCompat.firstOrNull()?.brand.orEmpty()
+            val cleanNote = Product.limitWords(template.note)
+            val cleanDetailCode = template.detailCode.trim()
+            val cleanCharacteristics = template.characteristics.trim()
+            val compatFirestore = compatibilitiesToFirestore(normalizedCompat)
+            val keywords = buildKeywords(
+                boxCode = cleanBoxCode,
+                detailCode = cleanDetailCode,
+                productType = cleanProductType,
+                manufacturer = cleanManufacturer,
+                compatibilities = normalizedCompat,
+                note = cleanNote
+            )
+
+            val batch = db.batch()
+            for (doc in snapshot.documents) {
+                val updates = mutableMapOf<String, Any?>(
+                    "boxCode" to cleanBoxCode,
+                    "boxCodeLower" to cleanBoxCode.lowercase(),
+                    "detailCode" to cleanDetailCode,
+                    "detailCodeLower" to cleanDetailCode.lowercase(),
+                    "productType" to cleanProductType,
+                    "productTypeLower" to cleanProductType.lowercase(),
+                    "manufacturer" to cleanManufacturer,
+                    "manufacturerLower" to cleanManufacturer.lowercase(),
+                    "carBrand" to cleanCarBrand,
+                    "carBrandLower" to cleanCarBrand.lowercase(),
+                    "vehicleCompatibilities" to compatFirestore,
+                    "characteristics" to cleanCharacteristics,
+                    "note" to cleanNote,
+                    "searchKeywords" to keywords
+                )
+                if (template.price != null) {
+                    updates["price"] = template.price
+                }
+                batch.update(doc.reference, updates)
+            }
+
+            batch.commit().await()
+            Result.success(snapshot.documents.size)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -534,6 +743,7 @@ class WarehouseRepository(
             }
 
             val cleanProductType = normalizeProductType(productType)
+            val cleanManufacturer = normalizeManufacturer(manufacturer)
             val normalizedCompat = normalizeCompatibilities(vehicleCompatibilities, carBrand)
             val cleanCarBrand = normalizedCompat.firstOrNull()?.brand
                 ?: if (carBrand == "Не указано") "" else carBrand.trim()
@@ -544,7 +754,7 @@ class WarehouseRepository(
                 "boxCodeLower" to cleanBoxCode.lowercase(),
                 "detailCode" to detailCode.trim(),
                 "productType" to cleanProductType,
-                "manufacturer" to manufacturer.trim(),
+                "manufacturer" to cleanManufacturer,
                 "carBrand" to cleanCarBrand,
                 "vehicleCompatibilities" to compatibilitiesToFirestore(normalizedCompat),
                 "characteristics" to characteristics.trim(),
@@ -589,7 +799,11 @@ class WarehouseRepository(
             }
 
             val cleanProductType = normalizeProductType(template.productType)
-            val normalizedCompat = normalizeCompatibilities(template.vehicleCompatibilities, template.carBrand)
+            val cleanManufacturer = normalizeManufacturer(template.manufacturer)
+            val normalizedCompat = normalizeCompatibilities(
+                template.vehicleCompatibilities,
+                template.carBrand
+            )
             val cleanCarBrand = normalizedCompat.firstOrNull()?.brand
                 ?: if (template.carBrand == "Не указано") "" else template.carBrand.trim()
             val cleanNote = Product.limitWords(template.note)
@@ -598,7 +812,7 @@ class WarehouseRepository(
                 "boxCodeLower" to cleanBoxCode.lowercase(),
                 "detailCode" to template.detailCode.trim(),
                 "productType" to cleanProductType,
-                "manufacturer" to template.manufacturer.trim(),
+                "manufacturer" to cleanManufacturer,
                 "carBrand" to cleanCarBrand,
                 "vehicleCompatibilities" to compatibilitiesToFirestore(normalizedCompat),
                 "characteristics" to template.characteristics.trim(),

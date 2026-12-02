@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,15 +14,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -28,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,11 +44,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.SearchField
 import com.sizllle.warehouseinventory.data.SettingsPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
+import com.sizllle.warehouseinventory.model.CarCompatibility
 import com.sizllle.warehouseinventory.model.Product
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -99,7 +110,7 @@ private fun matchesProductTypeFilter(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun WarehouseScreen(
     repository: WarehouseRepository,
@@ -129,9 +140,11 @@ fun WarehouseScreen(
 
     var selectedGroup by remember { mutableStateOf<WarehouseBoxGroup?>(null) }
     var selectedProduct by remember { mutableStateOf<Product?>(null) }
+    var editingProduct by remember { mutableStateOf<Product?>(null) }
     var isMarkingUsed by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
+    var isSavingEdit by remember { mutableStateOf(false) }
 
     val groups = remember(rawProducts, selectedTypeFilter, selectedSort) {
         val filteredItems = rawProducts.filter { matchesProductTypeFilter(it, selectedTypeFilter) }
@@ -409,7 +422,7 @@ fun WarehouseScreen(
     }
 
     val activeGroup = selectedGroup
-    if (activeGroup != null && selectedProduct == null) {
+    if (activeGroup != null && selectedProduct == null && editingProduct == null) {
         AlertDialog(
             onDismissRequest = { selectedGroup = null },
             title = { Text("Коробка ${activeGroup.boxCode} (${activeGroup.count} шт.)") },
@@ -445,7 +458,7 @@ fun WarehouseScreen(
     }
 
     val product = selectedProduct
-    if (product != null && !showDeleteConfirmation) {
+    if (product != null && !showDeleteConfirmation && editingProduct == null) {
         AlertDialog(
             onDismissRequest = { if (!isMarkingUsed && !isDeleting) selectedProduct = null },
             title = { Text("Карточка товара") },
@@ -475,7 +488,7 @@ fun WarehouseScreen(
                         }
                     }
                     Text("Локация: Стеллаж ${product.rack} — Полка ${product.shelf}")
-                    Text("Время и дата добавления: ${product.createdAt.ifBlank { "Не указано" }}")
+                    Text("Дата и время добавления: ${product.createdAt.ifBlank { "Не указано" }}")
                     if (product.note.isNotBlank()) {
                         Text("Примечание: ${product.note}", fontWeight = FontWeight.Medium)
                     }
@@ -484,6 +497,17 @@ fun WarehouseScreen(
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
+
+                    OutlinedButton(
+                        onClick = {
+                            selectedProduct = null
+                            editingProduct = product
+                        },
+                        enabled = !isMarkingUsed && !isDeleting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Редактировать")
+                    }
 
                     OutlinedButton(
                         onClick = { showDeleteConfirmation = true },
@@ -529,6 +553,486 @@ fun WarehouseScreen(
                     enabled = !isMarkingUsed && !isDeleting
                 ) {
                     Text("Закрыть")
+                }
+            }
+        )
+    }
+
+    // Product editing dialogue
+    val itemToEdit = editingProduct
+    if (itemToEdit != null) {
+        val initialCompat = remember(itemToEdit) {
+            if (itemToEdit.vehicleCompatibilities.isNotEmpty()) {
+                itemToEdit.vehicleCompatibilities
+            } else if (itemToEdit.carBrand.isNotBlank()) {
+                listOf(CarCompatibility(brand = itemToEdit.carBrand, models = emptyList()))
+            } else {
+                emptyList()
+            }
+        }
+
+        var boxCode by remember(itemToEdit) { mutableStateOf(itemToEdit.boxCode) }
+        var detailCode by remember(itemToEdit) { mutableStateOf(itemToEdit.detailCode) }
+        var productType by remember(itemToEdit) {
+            mutableStateOf(itemToEdit.productType.takeIf { it.isNotBlank() } ?: Product.PRODUCT_TYPES.first())
+        }
+        var productTypeExpanded by remember { mutableStateOf(false) }
+
+        var manufacturer by remember(itemToEdit) {
+            mutableStateOf(itemToEdit.manufacturer.takeIf { it.isNotBlank() } ?: Product.MANUFACTURERS.first())
+        }
+        var manufacturerExpanded by remember { mutableStateOf(false) }
+
+        var compatibilities by remember(itemToEdit) { mutableStateOf(initialCompat) }
+        var selectedBrand by remember(itemToEdit) { mutableStateOf(Product.CAR_BRANDS.first()) }
+        var brandExpanded by remember { mutableStateOf(false) }
+        var selectedModels by remember(itemToEdit) { mutableStateOf<List<String>>(emptyList()) }
+        var customModelText by remember(itemToEdit) { mutableStateOf("") }
+
+        var priceText by remember(itemToEdit) { mutableStateOf(Product.formatPrice(itemToEdit.price)) }
+        var note by remember(itemToEdit) { mutableStateOf(itemToEdit.note) }
+        var characteristics by remember(itemToEdit) { mutableStateOf(itemToEdit.characteristics) }
+        var rack by remember(itemToEdit) { mutableIntStateOf(itemToEdit.rack.coerceIn(1, 8)) }
+        var rackExpanded by remember { mutableStateOf(false) }
+        var shelf by remember(itemToEdit) { mutableIntStateOf(itemToEdit.shelf.coerceIn(1, 9)) }
+        var shelfExpanded by remember { mutableStateOf(false) }
+
+        var applyToAllInBox by remember(itemToEdit) { mutableStateOf(false) }
+        var updateTemplateCheckbox by remember(itemToEdit) { mutableStateOf(false) }
+        var editError by remember { mutableStateOf<String?>(null) }
+
+        val availableModels = remember(selectedBrand) {
+            Product.CAR_MODELS_BY_BRAND[selectedBrand].orEmpty()
+        }
+
+        fun addBrandModelsToEditList() {
+            val cleanBrand = selectedBrand.trim()
+            if (cleanBrand.isEmpty() || cleanBrand.equals("Не указано", ignoreCase = true)) {
+                editError = "Выберите марку машины для добавления"
+                return
+            }
+            val extra = customModelText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            val merged = (selectedModels + extra).distinct()
+            val idx = compatibilities.indexOfFirst { it.brand.equals(cleanBrand, ignoreCase = true) }
+            compatibilities = if (idx >= 0) {
+                val cur = compatibilities[idx]
+                compatibilities.toMutableList().apply {
+                    this[idx] = cur.copy(models = (cur.models + merged).distinct())
+                }
+            } else {
+                compatibilities + CarCompatibility(brand = cleanBrand, models = merged)
+            }
+            selectedModels = emptyList()
+            customModelText = ""
+            editError = null
+        }
+
+        AlertDialog(
+            onDismissRequest = { if (!isSavingEdit) editingProduct = null },
+            title = { Text("Редактировать товар") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = boxCode,
+                        onValueChange = {
+                            boxCode = it
+                            editError = null
+                        },
+                        label = { Text("Код коробки *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = detailCode,
+                        onValueChange = { detailCode = it },
+                        label = { Text("Код детали") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    ExposedDropdownMenuBox(
+                        expanded = productTypeExpanded,
+                        onExpandedChange = { productTypeExpanded = !productTypeExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = productType,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Тип товара") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = productTypeExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = productTypeExpanded,
+                            onDismissRequest = { productTypeExpanded = false }
+                        ) {
+                            Product.PRODUCT_TYPES.forEach { opt ->
+                                DropdownMenuItem(
+                                    text = { Text(opt) },
+                                    onClick = {
+                                        productType = opt
+                                        productTypeExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    ExposedDropdownMenuBox(
+                        expanded = manufacturerExpanded,
+                        onExpandedChange = { manufacturerExpanded = !manufacturerExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = manufacturer,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Производитель") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = manufacturerExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = manufacturerExpanded,
+                            onDismissRequest = { manufacturerExpanded = false }
+                        ) {
+                            Product.MANUFACTURERS.forEach { opt ->
+                                DropdownMenuItem(
+                                    text = { Text(opt) },
+                                    onClick = {
+                                        manufacturer = opt
+                                        manufacturerExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Марки и модели машин",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            ExposedDropdownMenuBox(
+                                expanded = brandExpanded,
+                                onExpandedChange = { brandExpanded = !brandExpanded }
+                            ) {
+                                OutlinedTextField(
+                                    value = selectedBrand,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Марка машины") },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = brandExpanded) },
+                                    modifier = Modifier
+                                        .menuAnchor()
+                                        .fillMaxWidth()
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = brandExpanded,
+                                    onDismissRequest = { brandExpanded = false }
+                                ) {
+                                    Product.CAR_BRANDS.forEach { b ->
+                                        DropdownMenuItem(
+                                            text = { Text(b) },
+                                            onClick = {
+                                                if (!selectedBrand.equals(b, ignoreCase = true)) {
+                                                    selectedModels = emptyList()
+                                                }
+                                                selectedBrand = b
+                                                brandExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (!selectedBrand.equals("Не указано", ignoreCase = true)) {
+                                if (availableModels.isNotEmpty()) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        availableModels.forEach { m ->
+                                            val picked = selectedModels.any { it.equals(m, ignoreCase = true) }
+                                            FilterChip(
+                                                selected = picked,
+                                                onClick = {
+                                                    selectedModels = if (picked) {
+                                                        selectedModels.filterNot { it.equals(m, ignoreCase = true) }
+                                                    } else {
+                                                        selectedModels + m
+                                                    }
+                                                },
+                                                label = { Text(m) }
+                                            )
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = customModelText,
+                                    onValueChange = { customModelText = it },
+                                    label = { Text("Свои модели (через запятую)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedButton(
+                                    onClick = { addBrandModelsToEditList() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("+ Добавить марку/модели в список")
+                                }
+                            }
+
+                            if (compatibilities.isNotEmpty()) {
+                                compatibilities.forEachIndexed { i, entry ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "• ${entry.formattedLabel()}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                compatibilities = compatibilities.filterIndexed { idx, _ -> idx != i }
+                                            }
+                                        ) {
+                                            Text("Убрать")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        label = { Text("Цена (необязательно)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ExposedDropdownMenuBox(
+                            expanded = rackExpanded,
+                            onExpandedChange = { rackExpanded = !rackExpanded },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            OutlinedTextField(
+                                value = "Стеллаж $rack",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Стеллаж") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = rackExpanded) },
+                                modifier = Modifier
+                                    .menuAnchor()
+                                    .fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = rackExpanded,
+                                onDismissRequest = { rackExpanded = false }
+                            ) {
+                                (1..8).forEach { r ->
+                                    DropdownMenuItem(
+                                        text = { Text("Стеллаж $r") },
+                                        onClick = {
+                                            rack = r
+                                            rackExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        ExposedDropdownMenuBox(
+                            expanded = shelfExpanded,
+                            onExpandedChange = { shelfExpanded = !shelfExpanded },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            OutlinedTextField(
+                                value = "Полка $shelf",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Полка") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = shelfExpanded) },
+                                modifier = Modifier
+                                    .menuAnchor()
+                                    .fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = shelfExpanded,
+                                onDismissRequest = { shelfExpanded = false }
+                            ) {
+                                (1..9).forEach { s ->
+                                    DropdownMenuItem(
+                                        text = { Text("Полка $s") },
+                                        onClick = {
+                                            shelf = s
+                                            shelfExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { input ->
+                            note = if (Product.countWords(input) <= Product.MAX_NOTE_WORDS) {
+                                input
+                            } else {
+                                Product.limitWords(input)
+                            }
+                        },
+                        label = { Text("Примечание (до ${Product.MAX_NOTE_WORDS} слов)") },
+                        supportingText = {
+                            Text("${Product.countWords(note)} / ${Product.MAX_NOTE_WORDS} слов")
+                        },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = characteristics,
+                        onValueChange = { characteristics = it },
+                        label = { Text("Характеристики") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // Выбор области применения изменений
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Применить изменения:",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = !applyToAllInBox,
+                                    onClick = { applyToAllInBox = false },
+                                    label = { Text("Только этому") },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilterChip(
+                                    selected = applyToAllInBox,
+                                    onClick = { applyToAllInBox = true },
+                                    label = { Text("Ко всем по коду") },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { updateTemplateCheckbox = !updateTemplateCheckbox }
+                            ) {
+                                Checkbox(
+                                    checked = updateTemplateCheckbox,
+                                    onCheckedChange = { updateTemplateCheckbox = it }
+                                )
+                                Text(
+                                    text = "Внести изменения в шаблон по этому коду коробки",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+
+                    if (editError != null) {
+                        Text(
+                            text = editError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (boxCode.isBlank()) {
+                            editError = "Код коробки обязателен"
+                            return@Button
+                        }
+                        if (priceText.isNotBlank() && Product.parsePriceOrNull(priceText) == null) {
+                            editError = "Введите корректную цену"
+                            return@Button
+                        }
+                        isSavingEdit = true
+                        scope.launch {
+                            repository.updateProduct(
+                                targetProduct = itemToEdit,
+                                boxCode = boxCode,
+                                detailCode = detailCode,
+                                productType = productType,
+                                manufacturer = manufacturer,
+                                vehicleCompatibilities = compatibilities,
+                                characteristics = characteristics,
+                                note = note,
+                                price = Product.parsePriceOrNull(priceText),
+                                rack = rack,
+                                shelf = shelf,
+                                applyToAllInBox = applyToAllInBox,
+                                updateTemplate = updateTemplateCheckbox
+                            ).onSuccess {
+                                isSavingEdit = false
+                                editingProduct = null
+                                loadProducts()
+                            }.onFailure { err ->
+                                isSavingEdit = false
+                                editError = err.localizedMessage ?: "Ошибка сохранения"
+                            }
+                        }
+                    },
+                    enabled = !isSavingEdit
+                ) {
+                    Text(if (isSavingEdit) "Сохранение..." else "Сохранить")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { editingProduct = null },
+                    enabled = !isSavingEdit
+                ) {
+                    Text("Отмена")
                 }
             }
         )
