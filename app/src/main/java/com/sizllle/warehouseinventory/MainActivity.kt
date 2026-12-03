@@ -21,14 +21,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
 import com.sizllle.warehouseinventory.data.SettingsPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
+import com.sizllle.warehouseinventory.ui.ActivityHistoryScreen
 import com.sizllle.warehouseinventory.ui.AddProductScreen
+import com.sizllle.warehouseinventory.ui.MarkupSettingsScreen
 import com.sizllle.warehouseinventory.ui.OrdersScreen
+import com.sizllle.warehouseinventory.ui.SettingsScreen
 import com.sizllle.warehouseinventory.ui.TemplatesScreen
 import com.sizllle.warehouseinventory.ui.WarehouseScreen
 import com.sizllle.warehouseinventory.ui.theme.WarehouseInventoryTheme
-import com.sizllle.warehouseinventory.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
         val repository = WarehouseRepository()
         val settingsPreferences = SettingsPreferences(applicationContext)
+        val historyPreferences = ActivityHistoryPreferences(applicationContext)
 
         setContent {
             WarehouseInventoryTheme {
@@ -52,14 +56,18 @@ class MainActivity : ComponentActivity() {
                 var markupPercent by remember {
                     mutableDoubleStateOf(settingsPreferences.getPriceMarkupPercent())
                 }
+                var showHistoryScreen by remember { mutableStateOf(false) }
+                var showMarkupSettingsScreen by remember { mutableStateOf(false) }
 
                 Scaffold(
                     bottomBar = {
                         NavigationBar {
                             NavigationBarItem(
-                                selected = selectedTab == 0 && !showTemplatesScreen,
+                                selected = selectedTab == 0 && !showTemplatesScreen && !showHistoryScreen && !showMarkupSettingsScreen,
                                 onClick = {
                                     showTemplatesScreen = false
+                                    showHistoryScreen = false
+                                    showMarkupSettingsScreen = false
                                     selectedTab = 0
                                     refreshCounter++
                                 },
@@ -72,9 +80,11 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Склад") }
                             )
                             NavigationBarItem(
-                                selected = selectedTab == 1 || showTemplatesScreen,
+                                selected = (selectedTab == 1 || showTemplatesScreen) && !showHistoryScreen && !showMarkupSettingsScreen,
                                 onClick = {
                                     showTemplatesScreen = false
+                                    showHistoryScreen = false
+                                    showMarkupSettingsScreen = false
                                     selectedTab = 1
                                 },
                                 icon = {
@@ -86,9 +96,11 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Добавить") }
                             )
                             NavigationBarItem(
-                                selected = selectedTab == 2 && !showTemplatesScreen,
+                                selected = selectedTab == 2 && !showTemplatesScreen && !showHistoryScreen && !showMarkupSettingsScreen,
                                 onClick = {
                                     showTemplatesScreen = false
+                                    showHistoryScreen = false
+                                    showMarkupSettingsScreen = false
                                     selectedTab = 2
                                     refreshCounter++
                                 },
@@ -101,9 +113,11 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Закупки") }
                             )
                             NavigationBarItem(
-                                selected = selectedTab == 3 && !showTemplatesScreen,
+                                selected = (selectedTab == 3 || showHistoryScreen || showMarkupSettingsScreen) && !showTemplatesScreen,
                                 onClick = {
                                     showTemplatesScreen = false
+                                    showHistoryScreen = false
+                                    showMarkupSettingsScreen = false
                                     selectedTab = 3
                                 },
                                 icon = {
@@ -121,33 +135,48 @@ class MainActivity : ComponentActivity() {
                         if (selectedTab == 1 && showTemplatesScreen) {
                             TemplatesScreen(
                                 repository = repository,
+                                historyPreferences = historyPreferences,
                                 onBackToAdd = { showTemplatesScreen = false }
+                            )
+                        } else if (selectedTab == 3 && showHistoryScreen) {
+                            ActivityHistoryScreen(
+                                historyPreferences = historyPreferences,
+                                onBack = { showHistoryScreen = false }
+                            )
+                        } else if (selectedTab == 3 && showMarkupSettingsScreen) {
+                            MarkupSettingsScreen(
+                                settingsPreferences = settingsPreferences,
+                                onSettingsChanged = {
+                                    markupPercent = settingsPreferences.getPriceMarkupPercent()
+                                },
+                                onBack = { showMarkupSettingsScreen = false }
                             )
                         } else {
                             when (selectedTab) {
                                 0 -> WarehouseScreen(
                                     repository = repository,
+                                    historyPreferences = historyPreferences,
                                     markupPercent = markupPercent,
                                     refreshTrigger = refreshCounter
                                 )
 
                                 1 -> AddProductScreen(
                                     repository = repository,
+                                    historyPreferences = historyPreferences,
                                     onProductAdded = { refreshCounter++ },
                                     onOpenTemplates = { showTemplatesScreen = true }
                                 )
 
                                 2 -> OrdersScreen(
                                     repository = repository,
+                                    historyPreferences = historyPreferences,
                                     markupPercent = markupPercent,
                                     refreshTrigger = refreshCounter
                                 )
 
                                 3 -> SettingsScreen(
-                                    settingsPreferences = settingsPreferences,
-                                    onSettingsChanged = {
-                                        markupPercent = settingsPreferences.getPriceMarkupPercent()
-                                    }
+                                    onOpenMarkupSettings = { showMarkupSettingsScreen = true },
+                                    onOpenHistory = { showHistoryScreen = true }
                                 )
                             }
                         }

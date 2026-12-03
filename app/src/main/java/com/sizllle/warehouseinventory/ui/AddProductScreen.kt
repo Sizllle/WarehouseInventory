@@ -43,12 +43,14 @@ import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.CarCompatibility
 import com.sizllle.warehouseinventory.model.Product
 import com.sizllle.warehouseinventory.model.ProductTemplate
+import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddProductScreen(
     repository: WarehouseRepository,
+    historyPreferences: ActivityHistoryPreferences? = null,
     onProductAdded: () -> Unit = {},
     onOpenTemplates: () -> Unit = {}
 ) {
@@ -205,6 +207,10 @@ fun AddProductScreen(
                 } else {
                     "Добавлено товаров на склад: $qtyToAdd шт."
                 }
+                historyPreferences?.recordAction(
+                    actionTitle = "Добавление товара на склад",
+                    details = "Коробка: ${boxCode.trim()}, кол-во: $qtyToAdd шт., Стеллаж $rack — Полка $shelf"
+                )
                 onProductAdded()
             }.onFailure { err ->
                 isError = true
@@ -765,6 +771,10 @@ fun AddProductScreen(
                     )
                     isSavingTemplate = false
                     result.onSuccess {
+                        historyPreferences?.recordAction(
+                            actionTitle = "Создание шаблона",
+                            details = "Коробка: ${boxCode.trim()}"
+                        )
                         dismissedTemplateCode = boxCode.trim()
                         matchedTemplate = null
                         statusMessage = "Шаблон для «${boxCode.trim()}» создан"

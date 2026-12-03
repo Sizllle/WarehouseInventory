@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
 import com.sizllle.warehouseinventory.data.SettingsPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.Product
@@ -57,6 +58,7 @@ data class OrderGroupItem(
 @Composable
 fun OrdersScreen(
     repository: WarehouseRepository,
+    historyPreferences: ActivityHistoryPreferences? = null,
     markupPercent: Double = 0.0,
     refreshTrigger: Int = 0
 ) {
@@ -127,6 +129,10 @@ fun OrdersScreen(
         scope.launch {
             repository.returnToStockByBoxCode(boxCode = boxCode, count = countToReturn)
                 .onSuccess {
+                    historyPreferences?.recordAction(
+                        actionTitle = "Возврат из закупок на склад",
+                        details = "Коробка: $boxCode" + (countToReturn?.let { " ($it шт.)" } ?: " (все)")
+                    )
                     busyBoxCode = null
                     returnDialogGroup = null
                     selectedProduct = null
@@ -286,6 +292,10 @@ fun OrdersScreen(
                                         scope.launch {
                                             repository.markAsOrderedByBoxCode(group.boxCode)
                                                 .onSuccess {
+                                                    historyPreferences?.recordAction(
+                                                        actionTitle = "Отмечено как заказанное",
+                                                        details = "Коробка: ${group.boxCode} (${group.count} шт.)"
+                                                    )
                                                     busyBoxCode = null
                                                     loadOrders()
                                                 }

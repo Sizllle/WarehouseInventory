@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.CarCompatibility
 import com.sizllle.warehouseinventory.model.Product
@@ -123,6 +124,7 @@ private fun matchesTemplateFilters(
 @Composable
 fun TemplatesScreen(
     repository: WarehouseRepository,
+    historyPreferences: ActivityHistoryPreferences? = null,
     onBackToAdd: () -> Unit,
     onProductsUpdated: () -> Unit = {}
 ) {
@@ -1039,6 +1041,10 @@ fun TemplatesScreen(
                                     defaultRack = rack,
                                     defaultShelf = shelf
                                 ).onSuccess {
+                                    historyPreferences?.recordAction(
+                                        actionTitle = "Создание шаблона",
+                                        details = "Код коробки: ${boxCode.trim()}"
+                                    )
                                     isBusy = false
                                     isCreatingNew = false
                                     infoMessage = "Шаблон сохранён"
@@ -1063,6 +1069,10 @@ fun TemplatesScreen(
                                 )
                                 repository.updateTemplate(updatedTpl)
                                     .onSuccess {
+                                        historyPreferences?.recordAction(
+                                            actionTitle = "Редактирование шаблона",
+                                            details = "Код коробки: ${updatedTpl.boxCode}"
+                                        )
                                         isBusy = false
                                         editingTemplate = null
                                         pendingApplyToProductsTemplate = updatedTpl
@@ -1114,6 +1124,10 @@ fun TemplatesScreen(
                                 boxCode = tplToApply.boxCode,
                                 template = tplToApply
                             ).onSuccess { updatedCount ->
+                                historyPreferences?.recordAction(
+                                    actionTitle = "Применение шаблона к товарам",
+                                    details = "Код коробки: ${tplToApply.boxCode}, обновлено: $updatedCount шт."
+                                )
                                 isBusy = false
                                 pendingApplyToProductsTemplate = null
                                 infoMessage = "Изменения применены к товарам по коду «${tplToApply.boxCode}» ($updatedCount шт.)"
@@ -1157,6 +1171,10 @@ fun TemplatesScreen(
                         scope.launch {
                             repository.deleteTemplate(toDelete.id)
                                 .onSuccess {
+                                    historyPreferences?.recordAction(
+                                        actionTitle = "Удаление шаблона",
+                                        details = "Код коробки: ${toDelete.boxCode}"
+                                    )
                                     isBusy = false
                                     deleteTarget = null
                                     loadTemplates()

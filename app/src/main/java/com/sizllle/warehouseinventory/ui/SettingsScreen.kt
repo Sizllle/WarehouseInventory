@@ -2,6 +2,7 @@ package com.sizllle.warehouseinventory.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,9 +18,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,20 +32,9 @@ import com.sizllle.warehouseinventory.model.Product
 
 @Composable
 fun SettingsScreen(
-    settingsPreferences: SettingsPreferences,
-    onSettingsChanged: () -> Unit = {}
+    onOpenMarkupSettings: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
 ) {
-    val initialPercent = remember { settingsPreferences.getPriceMarkupPercent() }
-
-    var percentText by remember {
-        mutableStateOf(
-            if (initialPercent > 0.0) SettingsPreferences.formatPercent(initialPercent) else ""
-        )
-    }
-    var activePercent by remember { mutableStateOf(initialPercent) }
-    var errorText by remember { mutableStateOf<String?>(null) }
-    var savedBanner by remember { mutableStateOf<String?>(null) }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -53,6 +45,63 @@ fun SettingsScreen(
             text = "Настройки",
             style = MaterialTheme.typography.headlineSmall
         )
+
+        OutlinedButton(
+            onClick = onOpenMarkupSettings,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text("Процент наценки")
+        }
+
+        OutlinedButton(
+            onClick = onOpenHistory,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text("История последних 30 действий")
+        }
+    }
+}
+
+@Composable
+fun MarkupSettingsScreen(
+    settingsPreferences: SettingsPreferences,
+    onSettingsChanged: () -> Unit = {},
+    onBack: () -> Unit
+) {
+    val initialPercent = remember { settingsPreferences.getPriceMarkupPercent() }
+
+    var percentText by remember {
+        mutableStateOf(
+            if (initialPercent > 0.0) SettingsPreferences.formatPercent(initialPercent) else ""
+        )
+    }
+    var activePercent by remember { mutableDoubleStateOf(initialPercent) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var savedBanner by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Процент наценки",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            OutlinedButton(onClick = onBack) {
+                Text("Назад")
+            }
+        }
 
         OutlinedTextField(
             value = percentText,

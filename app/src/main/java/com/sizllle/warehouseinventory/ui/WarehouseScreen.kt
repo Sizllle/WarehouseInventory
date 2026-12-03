@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
 import com.sizllle.warehouseinventory.data.SearchField
 import com.sizllle.warehouseinventory.data.SettingsPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
@@ -114,6 +115,7 @@ private fun matchesProductTypeFilter(
 @Composable
 fun WarehouseScreen(
     repository: WarehouseRepository,
+    historyPreferences: ActivityHistoryPreferences? = null,
     markupPercent: Double = 0.0,
     refreshTrigger: Int = 0
 ) {
@@ -528,6 +530,10 @@ fun WarehouseScreen(
                         scope.launch {
                             repository.markAsUsed(product.id)
                                 .onSuccess {
+                                    historyPreferences?.recordAction(
+                                        actionTitle = "Перенос в «Закупки»",
+                                        details = "Коробка: ${product.boxCode} (Стеллаж ${product.rack} — Полка ${product.shelf})"
+                                    )
                                     isMarkingUsed = false
                                     selectedProduct = null
                                     loadProducts()
@@ -1013,6 +1019,12 @@ fun WarehouseScreen(
                                 applyToAllInBox = applyToAllInBox,
                                 updateTemplate = updateTemplateCheckbox
                             ).onSuccess {
+                                historyPreferences?.recordAction(
+                                    actionTitle = "Редактирование товара",
+                                    details = "Коробка: ${boxCode.trim()}" +
+                                            (if (applyToAllInBox) " (ко всем по коду)" else " (только 1 шт.)") +
+                                            (if (updateTemplateCheckbox) " + обновлён шаблон" else "")
+                                )
                                 isSavingEdit = false
                                 editingProduct = null
                                 loadProducts()
@@ -1055,6 +1067,10 @@ fun WarehouseScreen(
                         scope.launch {
                             repository.deleteProduct(product.id)
                                 .onSuccess {
+                                    historyPreferences?.recordAction(
+                                        actionTitle = "Удаление товара со склада",
+                                        details = "Коробка: ${product.boxCode} (Стеллаж ${product.rack} — Полка ${product.shelf})"
+                                    )
                                     isDeleting = false
                                     showDeleteConfirmation = false
                                     selectedProduct = null
