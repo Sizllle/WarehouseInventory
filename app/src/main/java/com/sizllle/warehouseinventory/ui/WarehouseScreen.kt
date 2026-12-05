@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -24,15 +26,19 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -123,6 +129,7 @@ fun WarehouseScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val settingsPreferences = remember { SettingsPreferences(context) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val hasMarkup = markupPercent > 0.0
 
     val typeFilterOptions = remember {
@@ -189,6 +196,18 @@ fun WarehouseScreen(
         groups.sumOf { it.count }
     }
 
+    val hasActiveFilters = query.isNotBlank() ||
+            selectedField != SearchField.BOX_CODE ||
+            selectedTypeFilter != ALL_PRODUCT_TYPES_FILTER ||
+            selectedSort != WarehouseSortOption.BOX_CODE_ASC
+
+    fun resetFilters() {
+        query = ""
+        selectedField = SearchField.BOX_CODE
+        selectedTypeFilter = ALL_PRODUCT_TYPES_FILTER
+        selectedSort = WarehouseSortOption.BOX_CODE_ASC
+    }
+
     LaunchedEffect(groups) {
         val currentBoxCode = selectedGroup?.boxCode
         selectedGroup = if (currentBoxCode != null) {
@@ -213,236 +232,319 @@ fun WarehouseScreen(
         loadProducts()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text("Поиск товара") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ExposedDropdownMenuBox(
-                expanded = fieldDropdownExpanded,
-                onExpandedChange = { fieldDropdownExpanded = !fieldDropdownExpanded },
-                modifier = Modifier.weight(1f)
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(340.dp)
             ) {
-                OutlinedTextField(
-                    value = selectedField.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Искать по") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = fieldDropdownExpanded) },
+                Column(
                     modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = fieldDropdownExpanded,
-                    onDismissRequest = { fieldDropdownExpanded = false }
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SearchField.entries.forEach { field ->
-                        DropdownMenuItem(
-                            text = { Text(field.label) },
-                            onClick = {
-                                selectedField = field
-                                fieldDropdownExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            OutlinedButton(onClick = { loadProducts() }) {
-                Text("Обновить")
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ExposedDropdownMenuBox(
-                expanded = typeFilterDropdownExpanded,
-                onExpandedChange = { typeFilterDropdownExpanded = !typeFilterDropdownExpanded },
-                modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = selectedTypeFilter,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Тип товара") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeFilterDropdownExpanded) },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = typeFilterDropdownExpanded,
-                    onDismissRequest = { typeFilterDropdownExpanded = false }
-                ) {
-                    typeFilterOptions.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option) },
-                            onClick = {
-                                selectedTypeFilter = option
-                                typeFilterDropdownExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = sortDropdownExpanded,
-                onExpandedChange = { sortDropdownExpanded = !sortDropdownExpanded },
-                modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = selectedSort.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Сортировка") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sortDropdownExpanded) },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = sortDropdownExpanded,
-                    onDismissRequest = { sortDropdownExpanded = false }
-                ) {
-                    WarehouseSortOption.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.label) },
-                            onClick = {
-                                selectedSort = option
-                                sortDropdownExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        if (showCounts) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "Всего товаров: $totalItemCount (позиций: ${groups.size})",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
-
-        if (errorText != null) {
-            Text(
-                text = errorText!!,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-
-        if (isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
-        } else if (groups.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("Товаров не найдено")
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(groups, key = { it.boxCode }) { group ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                showDeleteConfirmation = false
-                                selectedProduct = null
-                                selectedGroup = group
-                            }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        Text(
+                            text = "Фильтры и сортировка",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedButton(onClick = { scope.launch { drawerState.close() } }) {
+                            Text("✕ Закрыть")
+                        }
+                    }
+
+                    // Search input
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("Поиск товара") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // Search field dropdown
+                    ExposedDropdownMenuBox(
+                        expanded = fieldDropdownExpanded,
+                        onExpandedChange = { fieldDropdownExpanded = !fieldDropdownExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedField.label,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Искать по") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = fieldDropdownExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = fieldDropdownExpanded,
+                            onDismissRequest = { fieldDropdownExpanded = false }
+                        ) {
+                            SearchField.entries.forEach { field ->
+                                DropdownMenuItem(
+                                    text = { Text(field.label) },
+                                    onClick = {
+                                        selectedField = field
+                                        fieldDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Type filter dropdown
+                    ExposedDropdownMenuBox(
+                        expanded = typeFilterDropdownExpanded,
+                        onExpandedChange = { typeFilterDropdownExpanded = !typeFilterDropdownExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedTypeFilter,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Тип товара") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeFilterDropdownExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = typeFilterDropdownExpanded,
+                            onDismissRequest = { typeFilterDropdownExpanded = false }
+                        ) {
+                            typeFilterOptions.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option) },
+                                    onClick = {
+                                        selectedTypeFilter = option
+                                        typeFilterDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Sorting dropdown
+                    ExposedDropdownMenuBox(
+                        expanded = sortDropdownExpanded,
+                        onExpandedChange = { sortDropdownExpanded = !sortDropdownExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedSort.label,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Сортировка") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sortDropdownExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = sortDropdownExpanded,
+                            onDismissRequest = { sortDropdownExpanded = false }
+                        ) {
+                            WarehouseSortOption.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    onClick = {
+                                        selectedSort = option
+                                        sortDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (hasActiveFilters) {
+                            OutlinedButton(
+                                onClick = { resetFilters() },
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Text(
-                                    text = "Коробка: ${group.boxCode}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "В наличии ${group.count} шт.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Text("Сбросить")
                             }
-                            Text(
-                                text = "Деталь: ${group.detailCode.ifBlank { "—" }}",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Text(
-                                text = "Тип товара: ${group.productType.ifBlank { "Не указан" }}",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            if (group.price != null) {
-                                val displayedPrice = SettingsPreferences.applyMarkup(group.price, markupPercent)
+                        }
+                        Button(
+                            onClick = { scope.launch { drawerState.close() } },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Применить")
+                        }
+                    }
+                }
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "Склад",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    OutlinedButton(
+                        onClick = { scope.launch { drawerState.open() } },
+                        colors = if (hasActiveFilters) ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                        ) else ButtonDefaults.outlinedButtonColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (hasActiveFilters) "Фильтры (активно)" else "Фильтры")
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(onClick = { loadProducts() }) {
+                    Text("Обновить")
+                }
+            }
+
+            if (showCounts || hasActiveFilters) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "Всего товаров: $totalItemCount (позиций: ${groups.size})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                    if (hasActiveFilters) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OutlinedButton(onClick = { resetFilters() }) {
+                            Text("Сбросить")
+                        }
+                    }
+                }
+            }
+
+            if (errorText != null) {
+                Text(
+                    text = errorText!!,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            if (isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else if (groups.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Товаров не найдено")
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(groups, key = { it.boxCode }) { group ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showDeleteConfirmation = false
+                                    selectedProduct = null
+                                    selectedGroup = group
+                                }
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Коробка: ${group.boxCode}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "В наличии ${group.count} шт.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                                 Text(
-                                    text = if (hasMarkup) {
-                                        "Цена (+${SettingsPreferences.formatPercent(markupPercent)}%): ${Product.formatPrice(displayedPrice)}"
-                                    } else {
-                                        "Цена: ${Product.formatPrice(displayedPrice)}"
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    text = "Деталь: ${group.detailCode.ifBlank { "—" }}",
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
-                            }
-                            if (group.note.isNotBlank()) {
+                                Text(
+                                    text = "Тип товара: ${group.productType.ifBlank { "Не указан" }}",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                if (group.price != null) {
+                                    val displayedPrice = SettingsPreferences.applyMarkup(group.price, markupPercent)
+                                    Text(
+                                        text = if (hasMarkup) {
+                                            "Цена (+${SettingsPreferences.formatPercent(markupPercent)}%): ${Product.formatPrice(displayedPrice)}"
+                                        } else {
+                                            "Цена: ${Product.formatPrice(displayedPrice)}"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                if (group.note.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "Примечание: ${group.note}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Примечание: ${group.note}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = "Локации: ${group.locationsSummary}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Локации: ${group.locationsSummary}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
@@ -591,7 +693,6 @@ fun WarehouseScreen(
         )
     }
 
-    // Product editing dialogue
     val itemToEdit = editingProduct
     if (itemToEdit != null) {
         val initialCompat = remember(itemToEdit) {
@@ -958,7 +1059,6 @@ fun WarehouseScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // Выбор области применения изменений
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
