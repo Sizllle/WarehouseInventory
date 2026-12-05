@@ -151,6 +151,10 @@ fun WarehouseScreen(
     var isDeleting by remember { mutableStateOf(false) }
     var isSavingEdit by remember { mutableStateOf(false) }
 
+    val showCounts = remember(settingsPreferences) {
+        settingsPreferences.isCountsDisplayEnabled()
+    }
+
     val groups = remember(rawProducts, selectedTypeFilter, selectedSort) {
         val filteredItems = rawProducts.filter { matchesProductTypeFilter(it, selectedTypeFilter) }
         val builtGroups = filteredItems
@@ -179,6 +183,10 @@ fun WarehouseScreen(
                 )
             }
         sortWarehouseGroups(builtGroups, selectedSort)
+    }
+
+    val totalItemCount = remember(groups) {
+        groups.sumOf { it.count }
     }
 
     LaunchedEffect(groups) {
@@ -324,6 +332,22 @@ fun WarehouseScreen(
                         )
                     }
                 }
+            }
+        }
+
+        if (showCounts) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Всего товаров: $totalItemCount (позиций: ${groups.size})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
         }
 

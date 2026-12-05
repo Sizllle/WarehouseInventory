@@ -37,6 +37,7 @@ fun SettingsScreen(
     onOpenMarkupSettings: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onOpenBoxCodeSettings: () -> Unit = {},
+    onOpenCountsSettings: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -68,12 +69,90 @@ fun SettingsScreen(
         }
 
         OutlinedButton(
+            onClick = onOpenCountsSettings,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text("Отображение счетчиков")
+        }
+
+        OutlinedButton(
             onClick = onOpenHistory,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
         ) {
             Text("История последних 30 действий")
+        }
+    }
+}
+
+@Composable
+fun CountsSettingsScreen(
+    settingsPreferences: SettingsPreferences,
+    onBack: () -> Unit
+) {
+    var countsEnabled by remember {
+        mutableStateOf(settingsPreferences.isCountsDisplayEnabled())
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Отображение счетчиков",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            OutlinedButton(onClick = onBack) {
+                Text("Назад")
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Показывать счетчики товаров и шаблонов",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Отображать общее количество элементов на страницах Склад, Закупки и Шаблоны с учетом активных фильтров",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = countsEnabled,
+                    onCheckedChange = { checked ->
+                        countsEnabled = checked
+                        settingsPreferences.setCountsDisplayEnabled(checked)
+                    }
+                )
+            }
         }
     }
 }

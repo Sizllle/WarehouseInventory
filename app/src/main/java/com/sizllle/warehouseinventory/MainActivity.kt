@@ -27,6 +27,7 @@ import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.ui.ActivityHistoryScreen
 import com.sizllle.warehouseinventory.ui.AddProductScreen
 import com.sizllle.warehouseinventory.ui.BoxCodeSettingsScreen
+import com.sizllle.warehouseinventory.ui.CountsSettingsScreen
 import com.sizllle.warehouseinventory.ui.MarkupSettingsScreen
 import com.sizllle.warehouseinventory.ui.OrdersScreen
 import com.sizllle.warehouseinventory.ui.SettingsScreen
@@ -60,17 +61,19 @@ class MainActivity : ComponentActivity() {
                 var showHistoryScreen by remember { mutableStateOf(false) }
                 var showMarkupSettingsScreen by remember { mutableStateOf(false) }
                 var showBoxCodeSettingsScreen by remember { mutableStateOf(false) }
+                var showCountsSettingsScreen by remember { mutableStateOf(false) }
 
                 Scaffold(
                     bottomBar = {
                         NavigationBar {
                             NavigationBarItem(
-                                selected = selectedTab == 0 && !showTemplatesScreen && !showHistoryScreen && !showMarkupSettingsScreen && !showBoxCodeSettingsScreen,
+                                selected = selectedTab == 0 && !showTemplatesScreen && !showHistoryScreen && !showMarkupSettingsScreen && !showBoxCodeSettingsScreen && !showCountsSettingsScreen,
                                 onClick = {
                                     showTemplatesScreen = false
                                     showHistoryScreen = false
                                     showMarkupSettingsScreen = false
                                     showBoxCodeSettingsScreen = false
+                                    showCountsSettingsScreen = false
                                     selectedTab = 0
                                     refreshCounter++
                                 },
@@ -83,12 +86,13 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Склад") }
                             )
                             NavigationBarItem(
-                                selected = (selectedTab == 1 || showTemplatesScreen) && !showHistoryScreen && !showMarkupSettingsScreen && !showBoxCodeSettingsScreen,
+                                selected = (selectedTab == 1 || showTemplatesScreen) && !showHistoryScreen && !showMarkupSettingsScreen && !showBoxCodeSettingsScreen && !showCountsSettingsScreen,
                                 onClick = {
                                     showTemplatesScreen = false
                                     showHistoryScreen = false
                                     showMarkupSettingsScreen = false
                                     showBoxCodeSettingsScreen = false
+                                    showCountsSettingsScreen = false
                                     selectedTab = 1
                                 },
                                 icon = {
@@ -100,12 +104,13 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Добавить") }
                             )
                             NavigationBarItem(
-                                selected = selectedTab == 2 && !showTemplatesScreen && !showHistoryScreen && !showMarkupSettingsScreen && !showBoxCodeSettingsScreen,
+                                selected = selectedTab == 2 && !showTemplatesScreen && !showHistoryScreen && !showMarkupSettingsScreen && !showBoxCodeSettingsScreen && !showCountsSettingsScreen,
                                 onClick = {
                                     showTemplatesScreen = false
                                     showHistoryScreen = false
                                     showMarkupSettingsScreen = false
                                     showBoxCodeSettingsScreen = false
+                                    showCountsSettingsScreen = false
                                     selectedTab = 2
                                     refreshCounter++
                                 },
@@ -118,12 +123,13 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Закупки") }
                             )
                             NavigationBarItem(
-                                selected = (selectedTab == 3 || showHistoryScreen || showMarkupSettingsScreen || showBoxCodeSettingsScreen) && !showTemplatesScreen,
+                                selected = (selectedTab == 3 || showHistoryScreen || showMarkupSettingsScreen || showBoxCodeSettingsScreen || showCountsSettingsScreen) && !showTemplatesScreen,
                                 onClick = {
                                     showTemplatesScreen = false
                                     showHistoryScreen = false
                                     showMarkupSettingsScreen = false
                                     showBoxCodeSettingsScreen = false
+                                    showCountsSettingsScreen = false
                                     selectedTab = 3
                                 },
                                 icon = {
@@ -162,6 +168,11 @@ class MainActivity : ComponentActivity() {
                                 settingsPreferences = settingsPreferences,
                                 onBack = { showBoxCodeSettingsScreen = false }
                             )
+                        } else if (selectedTab == 3 && showCountsSettingsScreen) {
+                            CountsSettingsScreen(
+                                settingsPreferences = settingsPreferences,
+                                onBack = { showCountsSettingsScreen = false }
+                            )
                         } else {
                             when (selectedTab) {
                                 0 -> WarehouseScreen(
@@ -188,7 +199,8 @@ class MainActivity : ComponentActivity() {
                                 3 -> SettingsScreen(
                                     onOpenMarkupSettings = { showMarkupSettingsScreen = true },
                                     onOpenHistory = { showHistoryScreen = true },
-                                    onOpenBoxCodeSettings = { showBoxCodeSettingsScreen = true }
+                                    onOpenBoxCodeSettings = { showBoxCodeSettingsScreen = true },
+                                    onOpenCountsSettings = { showCountsSettingsScreen = true }
                                 )
                             }
                         }

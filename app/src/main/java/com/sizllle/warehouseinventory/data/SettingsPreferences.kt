@@ -25,9 +25,18 @@ class SettingsPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_UPPERCASE_BOX_CODE, enabled).apply()
     }
 
+    fun isCountsDisplayEnabled(): Boolean {
+        return prefs.getBoolean(KEY_SHOW_COUNTS, true)
+    }
+
+    fun setCountsDisplayEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_COUNTS, enabled).apply()
+    }
+
     companion object {
         private const val KEY_PRICE_MARKUP_PERCENT = "price_markup_percent"
         private const val KEY_AUTO_UPPERCASE_BOX_CODE = "auto_uppercase_box_code"
+        private const val KEY_SHOW_COUNTS = "show_item_template_counts"
 
         fun applyMarkup(basePrice: Double?, markupPercent: Double): Double? {
             if (basePrice == null) return null

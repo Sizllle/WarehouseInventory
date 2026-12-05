@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
@@ -63,11 +64,20 @@ fun OrdersScreen(
     refreshTrigger: Int = 0
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val settingsPreferences = remember { SettingsPreferences(context) }
+    val showCounts = remember(settingsPreferences) {
+        settingsPreferences.isCountsDisplayEnabled()
+    }
     val hasMarkup = markupPercent > 0.0
 
     var orderItems by remember { mutableStateOf<List<OrderGroupItem>>(emptyList()) }
     var totalOrderSum by remember { mutableStateOf(0.0) }
     var hasAnyPrice by remember { mutableStateOf(false) }
+
+    val totalOrderItemsCount = remember(orderItems) {
+        orderItems.sumOf { it.count }
+    }
 
     var isLoading by remember { mutableStateOf(false) }
     var busyBoxCode by remember { mutableStateOf<String?>(null) }
@@ -159,6 +169,14 @@ fun OrdersScreen(
             text = "Товары к заказу",
             style = MaterialTheme.typography.headlineSmall
         )
+        if (showCounts) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Всего к заказу: $totalOrderItemsCount товаров (позиций: ${orderItems.size})",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Spacer(modifier = Modifier.height(10.dp))
 
         Card(

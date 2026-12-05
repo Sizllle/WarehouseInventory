@@ -148,6 +148,9 @@ fun TemplatesScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val settingsPreferences = remember { SettingsPreferences(context) }
+    val showCounts = remember(settingsPreferences) {
+        settingsPreferences.isCountsDisplayEnabled()
+    }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     val typeFilterOptions = remember {
@@ -538,7 +541,7 @@ fun TemplatesScreen(
                 Text("+ Создать шаблон")
             }
 
-            if (hasActiveFilters) {
+            if (showCounts || hasActiveFilters) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -549,8 +552,10 @@ fun TemplatesScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    OutlinedButton(onClick = { resetFilters() }) {
-                        Text("Сбросить фильтры")
+                    if (hasActiveFilters) {
+                        OutlinedButton(onClick = { resetFilters() }) {
+                            Text("Сбросить фильтры")
+                        }
                     }
                 }
             }
