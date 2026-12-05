@@ -526,7 +526,7 @@ fun TemplatesScreen(
                     ) else ButtonDefaults.outlinedButtonColors(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (hasActiveFilters) "⚙️ Фильтры (активно)" else "⚙️ Фильтры")
+                    Text(if (hasActiveFilters) "Фильтры (активно)" else "Фильтры")
                 }
             }
 
