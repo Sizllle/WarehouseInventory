@@ -26,6 +26,7 @@ import com.sizllle.warehouseinventory.data.SettingsPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.ui.ActivityHistoryScreen
 import com.sizllle.warehouseinventory.ui.AddProductScreen
+import com.sizllle.warehouseinventory.ui.BoxCodeSettingsScreen
 import com.sizllle.warehouseinventory.ui.MarkupSettingsScreen
 import com.sizllle.warehouseinventory.ui.OrdersScreen
 import com.sizllle.warehouseinventory.ui.SettingsScreen
@@ -58,16 +59,18 @@ class MainActivity : ComponentActivity() {
                 }
                 var showHistoryScreen by remember { mutableStateOf(false) }
                 var showMarkupSettingsScreen by remember { mutableStateOf(false) }
+                var showBoxCodeSettingsScreen by remember { mutableStateOf(false) }
 
                 Scaffold(
                     bottomBar = {
                         NavigationBar {
                             NavigationBarItem(
-                                selected = selectedTab == 0 && !showTemplatesScreen && !showHistoryScreen && !showMarkupSettingsScreen,
+                                selected = selectedTab == 0 && !showTemplatesScreen && !showHistoryScreen && !showMarkupSettingsScreen && !showBoxCodeSettingsScreen,
                                 onClick = {
                                     showTemplatesScreen = false
                                     showHistoryScreen = false
                                     showMarkupSettingsScreen = false
+                                    showBoxCodeSettingsScreen = false
                                     selectedTab = 0
                                     refreshCounter++
                                 },
@@ -80,11 +83,12 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Склад") }
                             )
                             NavigationBarItem(
-                                selected = (selectedTab == 1 || showTemplatesScreen) && !showHistoryScreen && !showMarkupSettingsScreen,
+                                selected = (selectedTab == 1 || showTemplatesScreen) && !showHistoryScreen && !showMarkupSettingsScreen && !showBoxCodeSettingsScreen,
                                 onClick = {
                                     showTemplatesScreen = false
                                     showHistoryScreen = false
                                     showMarkupSettingsScreen = false
+                                    showBoxCodeSettingsScreen = false
                                     selectedTab = 1
                                 },
                                 icon = {
@@ -96,11 +100,12 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Добавить") }
                             )
                             NavigationBarItem(
-                                selected = selectedTab == 2 && !showTemplatesScreen && !showHistoryScreen && !showMarkupSettingsScreen,
+                                selected = selectedTab == 2 && !showTemplatesScreen && !showHistoryScreen && !showMarkupSettingsScreen && !showBoxCodeSettingsScreen,
                                 onClick = {
                                     showTemplatesScreen = false
                                     showHistoryScreen = false
                                     showMarkupSettingsScreen = false
+                                    showBoxCodeSettingsScreen = false
                                     selectedTab = 2
                                     refreshCounter++
                                 },
@@ -113,11 +118,12 @@ class MainActivity : ComponentActivity() {
                                 label = { Text("Закупки") }
                             )
                             NavigationBarItem(
-                                selected = (selectedTab == 3 || showHistoryScreen || showMarkupSettingsScreen) && !showTemplatesScreen,
+                                selected = (selectedTab == 3 || showHistoryScreen || showMarkupSettingsScreen || showBoxCodeSettingsScreen) && !showTemplatesScreen,
                                 onClick = {
                                     showTemplatesScreen = false
                                     showHistoryScreen = false
                                     showMarkupSettingsScreen = false
+                                    showBoxCodeSettingsScreen = false
                                     selectedTab = 3
                                 },
                                 icon = {
@@ -151,6 +157,11 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onBack = { showMarkupSettingsScreen = false }
                             )
+                        } else if (selectedTab == 3 && showBoxCodeSettingsScreen) {
+                            BoxCodeSettingsScreen(
+                                settingsPreferences = settingsPreferences,
+                                onBack = { showBoxCodeSettingsScreen = false }
+                            )
                         } else {
                             when (selectedTab) {
                                 0 -> WarehouseScreen(
@@ -176,7 +187,8 @@ class MainActivity : ComponentActivity() {
 
                                 3 -> SettingsScreen(
                                     onOpenMarkupSettings = { showMarkupSettingsScreen = true },
-                                    onOpenHistory = { showHistoryScreen = true }
+                                    onOpenHistory = { showHistoryScreen = true },
+                                    onOpenBoxCodeSettings = { showBoxCodeSettingsScreen = true }
                                 )
                             }
                         }

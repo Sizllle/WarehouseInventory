@@ -15,6 +15,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -34,6 +36,7 @@ import com.sizllle.warehouseinventory.model.Product
 fun SettingsScreen(
     onOpenMarkupSettings: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    onOpenBoxCodeSettings: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -56,12 +59,90 @@ fun SettingsScreen(
         }
 
         OutlinedButton(
+            onClick = onOpenBoxCodeSettings,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text("Настройки кодов коробок")
+        }
+
+        OutlinedButton(
             onClick = onOpenHistory,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
         ) {
             Text("История последних 30 действий")
+        }
+    }
+}
+
+@Composable
+fun BoxCodeSettingsScreen(
+    settingsPreferences: SettingsPreferences,
+    onBack: () -> Unit
+) {
+    var autoUppercaseEnabled by remember {
+        mutableStateOf(settingsPreferences.isAutoUppercaseBoxCodeEnabled())
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Настройки кодов коробок",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            OutlinedButton(onClick = onBack) {
+                Text("Назад")
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Автоматический верхний регистр",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Автоматически преобразовывать буквы в верхний регистр при вводе (например, afp3018 → AFP3018)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = autoUppercaseEnabled,
+                    onCheckedChange = { checked ->
+                        autoUppercaseEnabled = checked
+                        settingsPreferences.setAutoUppercaseBoxCodeEnabled(checked)
+                    }
+                )
+            }
         }
     }
 }

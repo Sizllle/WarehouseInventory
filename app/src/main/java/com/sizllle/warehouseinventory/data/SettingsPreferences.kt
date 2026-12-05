@@ -17,8 +17,17 @@ class SettingsPreferences(context: Context) {
         prefs.edit().putFloat(KEY_PRICE_MARKUP_PERCENT, clean.toFloat()).apply()
     }
 
+    fun isAutoUppercaseBoxCodeEnabled(): Boolean {
+        return prefs.getBoolean(KEY_AUTO_UPPERCASE_BOX_CODE, true)
+    }
+
+    fun setAutoUppercaseBoxCodeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_UPPERCASE_BOX_CODE, enabled).apply()
+    }
+
     companion object {
         private const val KEY_PRICE_MARKUP_PERCENT = "price_markup_percent"
+        private const val KEY_AUTO_UPPERCASE_BOX_CODE = "auto_uppercase_box_code"
 
         fun applyMarkup(basePrice: Double?, markupPercent: Double): Double? {
             if (basePrice == null) return null

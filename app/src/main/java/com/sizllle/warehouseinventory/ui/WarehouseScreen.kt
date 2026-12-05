@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,6 +121,8 @@ fun WarehouseScreen(
     refreshTrigger: Int = 0
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val settingsPreferences = remember { SettingsPreferences(context) }
     val hasMarkup = markupPercent > 0.0
 
     val typeFilterOptions = remember {
@@ -643,8 +646,9 @@ fun WarehouseScreen(
                 ) {
                     OutlinedTextField(
                         value = boxCode,
-                        onValueChange = {
-                            boxCode = it
+                        onValueChange = { input ->
+                            val enabled = settingsPreferences.isAutoUppercaseBoxCodeEnabled()
+                            boxCode = if (enabled) input.uppercase(Locale.ROOT) else input
                             editError = null
                         },
                         label = { Text("Код коробки *") },

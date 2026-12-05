@@ -36,15 +36,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.sizllle.warehouseinventory.data.SettingsPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.CarCompatibility
 import com.sizllle.warehouseinventory.model.Product
 import com.sizllle.warehouseinventory.model.ProductTemplate
 import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -55,6 +58,8 @@ fun AddProductScreen(
     onOpenTemplates: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val settingsPreferences = remember { SettingsPreferences(context) }
 
     var boxCode by remember { mutableStateOf("") }
     var detailCode by remember { mutableStateOf("") }
@@ -262,8 +267,9 @@ fun AddProductScreen(
 
         OutlinedTextField(
             value = boxCode,
-            onValueChange = {
-                boxCode = it
+            onValueChange = { input ->
+                val enabled = settingsPreferences.isAutoUppercaseBoxCodeEnabled()
+                boxCode = if (enabled) input.uppercase(Locale.ROOT) else input
                 appliedTemplatePrice = null
                 statusMessage = null
             },
