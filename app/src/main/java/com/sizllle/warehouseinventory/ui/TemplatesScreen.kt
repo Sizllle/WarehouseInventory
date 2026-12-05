@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -23,15 +25,19 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +65,14 @@ private const val ALL_TEMPLATE_TYPES = "Все типы"
 private const val ALL_TEMPLATE_MANUFACTURERS = "Все производители"
 private const val ALL_TEMPLATE_BRANDS = "Все марки"
 private const val ALL_TEMPLATE_MODELS = "Все модели"
+
+enum class TemplateSort(val label: String) {
+    DEFAULT("По умолчанию"),
+    BOX_CODE("По коду коробки"),
+    PRICE_ASC("По цене (возрастание)"),
+    PRICE_DESC("По цене (убывание)"),
+    MANUFACTURER("По производителю")
+}
 
 private fun templateVehiclesText(tpl: ProductTemplate): String {
     return tpl.vehicleCompatibilities
@@ -128,12 +142,13 @@ private fun matchesTemplateFilters(
 fun TemplatesScreen(
     repository: WarehouseRepository,
     historyPreferences: ActivityHistoryPreferences? = null,
-    onBackToAdd: () -> Unit,
+    onBackToAdd: () -> Unit = {},
     onProductsUpdated: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val settingsPreferences = remember { SettingsPreferences(context) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     val typeFilterOptions = remember {
         listOf(ALL_TEMPLATE_TYPES) + Product.PRODUCT_TYPES
@@ -146,14 +161,18 @@ fun TemplatesScreen(
             it.equals("Не указано", ignoreCase = true)
         }
     }
+    val sortOptions = remember { TemplateSort.entries }
 
     var templates by remember { mutableStateOf<List<ProductTemplate>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
 
-    // Search and filters
+    // Search, sorting and filters
     var boxQuery by remember { mutableStateOf("") }
+    var selectedSort by remember { mutableStateOf(TemplateSort.DEFAULT) }
+    var sortExpanded by remember { mutableStateOf(false) }
+
     var selectedTypeFilter by remember { mutableStateOf(ALL_TEMPLATE_TYPES) }
     var typeFilterExpanded by remember { mutableStateOf(false) }
 
@@ -189,9 +208,10 @@ fun TemplatesScreen(
         selectedTypeFilter,
         selectedManufacturerFilter,
         selectedBrandFilter,
-        selectedModelFilter
+        selectedModelFilter,
+        selectedSort
     ) {
-        templates.filter { tpl ->
+        val filtered = templates.filter { tpl ->
             matchesTemplateFilters(
                 tpl = tpl,
                 boxQuery = boxQuery,
@@ -201,13 +221,21 @@ fun TemplatesScreen(
                 modelFilter = selectedModelFilter
             )
         }
+        when (selectedSort) {
+            TemplateSort.DEFAULT -> filtered
+            TemplateSort.BOX_CODE -> filtered.sortedBy { it.boxCode.lowercase() }
+            TemplateSort.PRICE_ASC -> filtered.sortedBy { it.price ?: Double.MAX_VALUE }
+            TemplateSort.PRICE_DESC -> filtered.sortedByDescending { it.price ?: -1.0 }
+            TemplateSort.MANUFACTURER -> filtered.sortedBy { it.manufacturer.lowercase() }
+        }
     }
 
     val hasActiveFilters = boxQuery.isNotBlank() ||
             selectedTypeFilter != ALL_TEMPLATE_TYPES ||
             selectedManufacturerFilter != ALL_TEMPLATE_MANUFACTURERS ||
             selectedBrandFilter != ALL_TEMPLATE_BRANDS ||
-            selectedModelFilter != ALL_TEMPLATE_MODELS
+            selectedModelFilter != ALL_TEMPLATE_MODELS ||
+            selectedSort != TemplateSort.DEFAULT
 
     var detailTemplate by remember { mutableStateOf<ProductTemplate?>(null) }
     var editingTemplate by remember { mutableStateOf<ProductTemplate?>(null) }
@@ -229,6 +257,7 @@ fun TemplatesScreen(
 
     fun resetFilters() {
         boxQuery = ""
+        selectedSort = TemplateSort.DEFAULT
         selectedTypeFilter = ALL_TEMPLATE_TYPES
         selectedManufacturerFilter = ALL_TEMPLATE_MANUFACTURERS
         selectedBrandFilter = ALL_TEMPLATE_BRANDS
@@ -239,303 +268,383 @@ fun TemplatesScreen(
         loadTemplates()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(340.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Фильтры и сортировка",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedButton(onClick = { scope.launch { drawerState.close() } }) {
+                            Text("✕ Закрыть")
+                        }
+                    }
+
+                    // Search by box code
+                    OutlinedTextField(
+                        value = boxQuery,
+                        onValueChange = { input ->
+                            val enabled = settingsPreferences.isAutoUppercaseBoxCodeEnabled()
+                            boxQuery = if (enabled) input.uppercase(Locale.ROOT) else input
+                        },
+                        label = { Text("Поиск по коду коробки") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // Sorting Dropdown
+                    ExposedDropdownMenuBox(
+                        expanded = sortExpanded,
+                        onExpandedChange = { sortExpanded = !sortExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedSort.label,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Сортировка") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sortExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = sortExpanded,
+                            onDismissRequest = { sortExpanded = false }
+                        ) {
+                            sortOptions.forEach { sortOption ->
+                                DropdownMenuItem(
+                                    text = { Text(sortOption.label) },
+                                    onClick = {
+                                        selectedSort = sortOption
+                                        sortExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Type Filter
+                    ExposedDropdownMenuBox(
+                        expanded = typeFilterExpanded,
+                        onExpandedChange = { typeFilterExpanded = !typeFilterExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedTypeFilter,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Тип товара") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeFilterExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = typeFilterExpanded,
+                            onDismissRequest = { typeFilterExpanded = false }
+                        ) {
+                            typeFilterOptions.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option) },
+                                    onClick = {
+                                        selectedTypeFilter = option
+                                        typeFilterExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Manufacturer Filter
+                    ExposedDropdownMenuBox(
+                        expanded = manufacturerFilterExpanded,
+                        onExpandedChange = { manufacturerFilterExpanded = !manufacturerFilterExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedManufacturerFilter,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Производитель") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = manufacturerFilterExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = manufacturerFilterExpanded,
+                            onDismissRequest = { manufacturerFilterExpanded = false }
+                        ) {
+                            manufacturerFilterOptions.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option) },
+                                    onClick = {
+                                        selectedManufacturerFilter = option
+                                        manufacturerFilterExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Brand Filter
+                    ExposedDropdownMenuBox(
+                        expanded = brandFilterExpanded,
+                        onExpandedChange = { brandFilterExpanded = !brandFilterExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedBrandFilter,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Марка машины") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = brandFilterExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = brandFilterExpanded,
+                            onDismissRequest = { brandFilterExpanded = false }
+                        ) {
+                            brandFilterOptions.forEach { brand ->
+                                DropdownMenuItem(
+                                    text = { Text(brand) },
+                                    onClick = {
+                                        if (!selectedBrandFilter.equals(brand, ignoreCase = true)) {
+                                            selectedModelFilter = ALL_TEMPLATE_MODELS
+                                        }
+                                        selectedBrandFilter = brand
+                                        brandFilterExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Model Filter
+                    ExposedDropdownMenuBox(
+                        expanded = modelFilterExpanded && selectedBrandFilter != ALL_TEMPLATE_BRANDS,
+                        onExpandedChange = {
+                            if (selectedBrandFilter != ALL_TEMPLATE_BRANDS) {
+                                modelFilterExpanded = !modelFilterExpanded
+                            }
+                        }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedModelFilter,
+                            onValueChange = {},
+                            readOnly = true,
+                            enabled = selectedBrandFilter != ALL_TEMPLATE_BRANDS,
+                            label = { Text("Модель машины") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(
+                                    expanded = modelFilterExpanded && selectedBrandFilter != ALL_TEMPLATE_BRANDS
+                                )
+                            },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = modelFilterExpanded && selectedBrandFilter != ALL_TEMPLATE_BRANDS,
+                            onDismissRequest = { modelFilterExpanded = false }
+                        ) {
+                            (listOf(ALL_TEMPLATE_MODELS) + availableModelsForFilter).forEach { modelOpt ->
+                                DropdownMenuItem(
+                                    text = { Text(modelOpt) },
+                                    onClick = {
+                                        selectedModelFilter = modelOpt
+                                        modelFilterExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (hasActiveFilters) {
+                            OutlinedButton(
+                                onClick = { resetFilters() },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Сбросить")
+                            }
+                        }
+                        Button(
+                            onClick = { scope.launch { drawerState.close() } },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Применить")
+                        }
+                    }
+                }
+            }
+        }
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "Шаблоны товаров",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            OutlinedButton(onClick = onBackToAdd) {
-                Text("К добавлению")
-            }
-        }
-
-        Button(
-            onClick = {
-                editingTemplate = null
-                isCreatingNew = true
-                infoMessage = null
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("+ Создать шаблон")
-        }
-
-        // Search by box code
-        OutlinedTextField(
-            value = boxQuery,
-            onValueChange = { input ->
-                val enabled = settingsPreferences.isAutoUppercaseBoxCodeEnabled()
-                boxQuery = if (enabled) input.uppercase(Locale.ROOT) else input
-            },
-            label = { Text("Поиск по коду коробки") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // Фильтры по типу товара и производителю
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ExposedDropdownMenuBox(
-                expanded = typeFilterExpanded,
-                onExpandedChange = { typeFilterExpanded = !typeFilterExpanded },
-                modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = selectedTypeFilter,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Тип товара") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeFilterExpanded) },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = typeFilterExpanded,
-                    onDismissRequest = { typeFilterExpanded = false }
-                ) {
-                    typeFilterOptions.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option) },
-                            onClick = {
-                                selectedTypeFilter = option
-                                typeFilterExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = manufacturerFilterExpanded,
-                onExpandedChange = { manufacturerFilterExpanded = !manufacturerFilterExpanded },
-                modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = selectedManufacturerFilter,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Производитель") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = manufacturerFilterExpanded) },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = manufacturerFilterExpanded,
-                    onDismissRequest = { manufacturerFilterExpanded = false }
-                ) {
-                    manufacturerFilterOptions.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option) },
-                            onClick = {
-                                selectedManufacturerFilter = option
-                                manufacturerFilterExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        // Фильтры по марке и модели машины
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ExposedDropdownMenuBox(
-                expanded = brandFilterExpanded,
-                onExpandedChange = { brandFilterExpanded = !brandFilterExpanded },
-                modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = selectedBrandFilter,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Марка машины") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = brandFilterExpanded) },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = brandFilterExpanded,
-                    onDismissRequest = { brandFilterExpanded = false }
-                ) {
-                    brandFilterOptions.forEach { brand ->
-                        DropdownMenuItem(
-                            text = { Text(brand) },
-                            onClick = {
-                                if (!selectedBrandFilter.equals(brand, ignoreCase = true)) {
-                                    selectedModelFilter = ALL_TEMPLATE_MODELS
-                                }
-                                selectedBrandFilter = brand
-                                brandFilterExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = modelFilterExpanded && selectedBrandFilter != ALL_TEMPLATE_BRANDS,
-                onExpandedChange = {
-                    if (selectedBrandFilter != ALL_TEMPLATE_BRANDS) {
-                        modelFilterExpanded = !modelFilterExpanded
-                    }
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = selectedModelFilter,
-                    onValueChange = {},
-                    readOnly = true,
-                    enabled = selectedBrandFilter != ALL_TEMPLATE_BRANDS,
-                    label = { Text("Модель машины") },
-                    trailingIcon = {
-                        ExposedDropdownMenuDefaults.TrailingIcon(
-                            expanded = modelFilterExpanded && selectedBrandFilter != ALL_TEMPLATE_BRANDS
-                        )
-                    },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = modelFilterExpanded && selectedBrandFilter != ALL_TEMPLATE_BRANDS,
-                    onDismissRequest = { modelFilterExpanded = false }
-                ) {
-                    (listOf(ALL_TEMPLATE_MODELS) + availableModelsForFilter).forEach { modelOpt ->
-                        DropdownMenuItem(
-                            text = { Text(modelOpt) },
-                            onClick = {
-                                selectedModelFilter = modelOpt
-                                modelFilterExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        if (hasActiveFilters) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "Найдено шаблонов: ${filteredTemplates.size}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Шаблоны товаров",
+                    style = MaterialTheme.typography.headlineSmall
                 )
-                OutlinedButton(onClick = { resetFilters() }) {
-                    Text("Сбросить фильтры")
+                OutlinedButton(
+                    onClick = { scope.launch { drawerState.open() } },
+                    colors = if (hasActiveFilters) ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                    ) else ButtonDefaults.outlinedButtonColors(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (hasActiveFilters) "⚙️ Фильтры (активно)" else "⚙️ Фильтры")
                 }
             }
-        }
 
-        if (infoMessage != null) {
-            Text(
-                text = infoMessage!!,
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
-
-        if (errorMessage != null) {
-            Text(
-                text = errorMessage!!,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
-
-        if (isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
+            Button(
+                onClick = {
+                    editingTemplate = null
+                    isCreatingNew = true
+                    infoMessage = null
+                },
+                modifier = Modifier.fillMaxWidth()
             ) {
-                CircularProgressIndicator()
+                Text("+ Создать шаблон")
             }
-        } else if (filteredTemplates.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(if (templates.isEmpty()) "Шаблонов пока нет" else "Шаблоны не найдены")
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(filteredTemplates, key = { it.id }) { tpl ->
-                    val vehiclesPreview = templateVehiclesText(tpl)
 
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { detailTemplate = tpl }
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "Код: ${tpl.boxCode}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Деталь: ${tpl.detailCode.ifBlank { "—" }}" +
-                                        if (tpl.productType.isNotBlank()) " • ${tpl.productType}" else "",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            if (tpl.manufacturer.isNotBlank()) {
+            if (hasActiveFilters) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Найдено шаблонов: ${filteredTemplates.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = { resetFilters() }) {
+                        Text("Сбросить фильтры")
+                    }
+                }
+            }
+
+            if (infoMessage != null) {
+                Text(
+                    text = infoMessage!!,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            if (errorMessage != null) {
+                Text(
+                    text = errorMessage!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            if (isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else if (filteredTemplates.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (templates.isEmpty()) "Шаблонов пока нет" else "Шаблоны не найдены")
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filteredTemplates, key = { it.id }) { tpl ->
+                        val vehiclesPreview = templateVehiclesText(tpl)
+
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { detailTemplate = tpl }
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
-                                    text = "Производитель: ${tpl.manufacturer}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = "Код: ${tpl.boxCode}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
                                 )
-                            }
-                            if (vehiclesPreview.isNotBlank()) {
                                 Text(
-                                    text = "Автомобили: $vehiclesPreview",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = "Деталь: ${tpl.detailCode.ifBlank { "—" }}" +
+                                            if (tpl.productType.isNotBlank()) " • ${tpl.productType}" else "",
+                                    style = MaterialTheme.typography.bodyMedium
                                 )
-                            }
-                            if (tpl.price != null) {
+                                if (tpl.manufacturer.isNotBlank()) {
+                                    Text(
+                                        text = "Производитель: ${tpl.manufacturer}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (vehiclesPreview.isNotBlank()) {
+                                    Text(
+                                        text = "Автомобили: $vehiclesPreview",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (tpl.price != null) {
+                                    Text(
+                                        text = "Цена: ${Product.formatPrice(tpl.price)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                if (tpl.note.isNotBlank()) {
+                                    Text(
+                                        text = "Примечание: ${tpl.note}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Цена: ${Product.formatPrice(tpl.price)}",
+                                    text = "По умолчанию: Стеллаж ${tpl.defaultRack} — Полка ${tpl.defaultShelf}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            if (tpl.note.isNotBlank()) {
-                                Text(
-                                    text = "Примечание: ${tpl.note}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "По умолчанию: Стеллаж ${tpl.defaultRack} — Полка ${tpl.defaultShelf}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
                         }
                     }
                 }
