@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
 import com.sizllle.warehouseinventory.data.SearchField
 import com.sizllle.warehouseinventory.data.SettingsPreferences
@@ -61,14 +62,31 @@ import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.CarCompatibility
 import com.sizllle.warehouseinventory.model.Product
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 import kotlinx.coroutines.launch
 
 enum class WarehouseSortOption(val label: String) {
     BOX_CODE_ASC("От A до Z"),
-    BOX_CODE_DESC("От Z до A")
+    BOX_CODE_DESC("От Z до A"),
+    NEWEST_FIRST("От новой до старой"),
+    OLDEST_FIRST("От старой до новой")
 }
 
 private const val ALL_PRODUCT_TYPES_FILTER = "Все типы"
+
+private fun parseCreatedAtMillis(raw: String): Long? {
+    val clean = raw.trim()
+    if (clean.isEmpty()) return null
+    return try {
+        val formatter = SimpleDateFormat("HH:mm dd.MM.yyyy", Locale.getDefault()).apply {
+            isLenient = false
+        }
+        formatter.parse(clean)?.time
+    } catch (_: Exception) {
+        null
+    }
+}
 
 data class WarehouseBoxGroup(
     val boxCode: String,
@@ -86,6 +104,12 @@ data class WarehouseBoxGroup(
             .map { "Ст.${it.rack} / П.${it.shelf}" }
             .distinct()
             .joinToString(", ")
+
+    val latestCreatedAtMillis: Long?
+        get() = items.mapNotNull { parseCreatedAtMillis(it.createdAt) }.maxOrNull()
+
+    val earliestCreatedAtMillis: Long?
+        get() = items.mapNotNull { parseCreatedAtMillis(it.createdAt) }.minOrNull()
 }
 
 private fun sortWarehouseGroups(
@@ -101,6 +125,18 @@ private fun sortWarehouseGroups(
         WarehouseSortOption.BOX_CODE_DESC -> groups.sortedWith(
             compareBy<WarehouseBoxGroup> { it.boxCode.isBlank() }
                 .thenByDescending { it.boxCode.trim().uppercase(Locale.ROOT) }
+        )
+
+        WarehouseSortOption.NEWEST_FIRST -> groups.sortedWith(
+            compareBy<WarehouseBoxGroup> { it.latestCreatedAtMillis == null }
+                .thenByDescending { it.latestCreatedAtMillis ?: 0L }
+                .thenBy { it.boxCode.trim().uppercase(Locale.ROOT) }
+        )
+
+        WarehouseSortOption.OLDEST_FIRST -> groups.sortedWith(
+            compareBy<WarehouseBoxGroup> { it.earliestCreatedAtMillis == null }
+                .thenBy { it.earliestCreatedAtMillis ?: Long.MAX_VALUE }
+                .thenBy { it.boxCode.trim().uppercase(Locale.ROOT) }
         )
     }
 }
@@ -160,6 +196,12 @@ fun WarehouseScreen(
 
     val showCounts = remember(settingsPreferences) {
         settingsPreferences.isCountsDisplayEnabled()
+    }
+
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(selectedSort, selectedTypeFilter, selectedField, query) {
+        listState.scrollToItem(index = 0)
     }
 
     val groups = remember(rawProducts, selectedTypeFilter, selectedSort) {
@@ -475,6 +517,7 @@ fun WarehouseScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
