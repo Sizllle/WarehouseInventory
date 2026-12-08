@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -50,12 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.text.buildAnnotatedString
 import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
 import com.sizllle.warehouseinventory.data.SearchField
 import com.sizllle.warehouseinventory.data.SettingsPreferences
@@ -74,6 +74,8 @@ enum class WarehouseSortOption(val label: String) {
 }
 
 private const val ALL_PRODUCT_TYPES_FILTER = "Все типы"
+private const val ALL_WAREHOUSE_BRANDS = "Все марки"
+private const val ALL_WAREHOUSE_MODELS = "Все модели"
 
 private fun parseCreatedAtMillis(raw: String): Long? {
     val clean = raw.trim()
@@ -154,6 +156,34 @@ private fun matchesProductTypeFilter(
     }
 }
 
+private fun matchesWarehouseCarFilter(
+    item: Product,
+    brandFilter: String,
+    modelFilter: String
+): Boolean {
+    if (brandFilter == ALL_WAREHOUSE_BRANDS) return true
+
+    val compatList = if (item.vehicleCompatibilities.isNotEmpty()) {
+        item.vehicleCompatibilities
+    } else if (item.carBrand.isNotBlank()) {
+        listOf(CarCompatibility(brand = item.carBrand.trim(), models = emptyList()))
+    } else {
+        emptyList()
+    }
+
+    val matchingEntries = compatList.filter { it.brand.equals(brandFilter, ignoreCase = true) }
+    if (matchingEntries.isEmpty()) return false
+
+    if (modelFilter != ALL_WAREHOUSE_MODELS) {
+        val hasModel = matchingEntries.any { entry ->
+            entry.models.any { it.equals(modelFilter, ignoreCase = true) }
+        }
+        if (!hasModel) return false
+    }
+
+    return true
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun WarehouseScreen(
@@ -171,6 +201,11 @@ fun WarehouseScreen(
     val typeFilterOptions = remember {
         listOf(ALL_PRODUCT_TYPES_FILTER) + Product.PRODUCT_TYPES
     }
+    val brandFilterOptions = remember {
+        listOf(ALL_WAREHOUSE_BRANDS) + Product.CAR_BRANDS.filterNot {
+            it.equals("Не указано", ignoreCase = true)
+        }
+    }
 
     var query by remember { mutableStateOf("") }
     var selectedField by remember { mutableStateOf(SearchField.BOX_CODE) }
@@ -178,6 +213,12 @@ fun WarehouseScreen(
 
     var selectedTypeFilter by remember { mutableStateOf(ALL_PRODUCT_TYPES_FILTER) }
     var typeFilterDropdownExpanded by remember { mutableStateOf(false) }
+
+    var selectedBrandFilter by remember { mutableStateOf(ALL_WAREHOUSE_BRANDS) }
+    var brandFilterExpanded by remember { mutableStateOf(false) }
+
+    var selectedModelFilter by remember { mutableStateOf(ALL_WAREHOUSE_MODELS) }
+    var modelFilterExpanded by remember { mutableStateOf(false) }
 
     var selectedSort by remember { mutableStateOf(WarehouseSortOption.BOX_CODE_ASC) }
     var sortDropdownExpanded by remember { mutableStateOf(false) }
@@ -198,14 +239,34 @@ fun WarehouseScreen(
         settingsPreferences.isCountsDisplayEnabled()
     }
 
+    val availableModelsForWarehouseFilter = remember(rawProducts, selectedBrandFilter) {
+        if (selectedBrandFilter == ALL_WAREHOUSE_BRANDS) {
+            emptyList()
+        } else {
+            val fromCatalog = Product.CAR_MODELS_BY_BRAND[selectedBrandFilter].orEmpty()
+            val fromProducts = rawProducts.flatMap { item ->
+                item.vehicleCompatibilities
+                    .filter { it.brand.equals(selectedBrandFilter, ignoreCase = true) }
+                    .flatMap { it.models }
+            }
+            (fromCatalog + fromProducts)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        }
+    }
+
     val listState = rememberLazyListState()
 
-    LaunchedEffect(selectedSort, selectedTypeFilter, selectedField, query) {
+    LaunchedEffect(selectedSort, selectedTypeFilter, selectedBrandFilter, selectedModelFilter, selectedField, query) {
         listState.scrollToItem(index = 0)
     }
 
-    val groups = remember(rawProducts, selectedTypeFilter, selectedSort) {
-        val filteredItems = rawProducts.filter { matchesProductTypeFilter(it, selectedTypeFilter) }
+    val groups = remember(rawProducts, selectedTypeFilter, selectedBrandFilter, selectedModelFilter, selectedSort) {
+        val filteredItems = rawProducts.filter { item ->
+            matchesProductTypeFilter(item, selectedTypeFilter) &&
+                    matchesWarehouseCarFilter(item, selectedBrandFilter, selectedModelFilter)
+        }
         val builtGroups = filteredItems
             .groupBy { it.boxCode }
             .map { (boxCode, boxItems) ->
@@ -241,12 +302,16 @@ fun WarehouseScreen(
     val hasActiveFilters = query.isNotBlank() ||
             selectedField != SearchField.BOX_CODE ||
             selectedTypeFilter != ALL_PRODUCT_TYPES_FILTER ||
+            selectedBrandFilter != ALL_WAREHOUSE_BRANDS ||
+            selectedModelFilter != ALL_WAREHOUSE_MODELS ||
             selectedSort != WarehouseSortOption.BOX_CODE_ASC
 
     fun resetFilters() {
         query = ""
         selectedField = SearchField.BOX_CODE
         selectedTypeFilter = ALL_PRODUCT_TYPES_FILTER
+        selectedBrandFilter = ALL_WAREHOUSE_BRANDS
+        selectedModelFilter = ALL_WAREHOUSE_MODELS
         selectedSort = WarehouseSortOption.BOX_CODE_ASC
     }
 
@@ -304,15 +369,6 @@ fun WarehouseScreen(
                         }
                     }
 
-                    // Search input
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = { Text("Поиск товара") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
                     // Search field dropdown
                     ExposedDropdownMenuBox(
                         expanded = fieldDropdownExpanded,
@@ -369,6 +425,80 @@ fun WarehouseScreen(
                                     onClick = {
                                         selectedTypeFilter = option
                                         typeFilterDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Brand Filter dropdown
+                    ExposedDropdownMenuBox(
+                        expanded = brandFilterExpanded,
+                        onExpandedChange = { brandFilterExpanded = !brandFilterExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedBrandFilter,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Марка машины") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = brandFilterExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = brandFilterExpanded,
+                            onDismissRequest = { brandFilterExpanded = false }
+                        ) {
+                            brandFilterOptions.forEach { brand ->
+                                DropdownMenuItem(
+                                    text = { Text(brand) },
+                                    onClick = {
+                                        if (!selectedBrandFilter.equals(brand, ignoreCase = true)) {
+                                            selectedModelFilter = ALL_WAREHOUSE_MODELS
+                                        }
+                                        selectedBrandFilter = brand
+                                        brandFilterExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Model Filter dropdown
+                    ExposedDropdownMenuBox(
+                        expanded = modelFilterExpanded && selectedBrandFilter != ALL_WAREHOUSE_BRANDS,
+                        onExpandedChange = {
+                            if (selectedBrandFilter != ALL_WAREHOUSE_BRANDS) {
+                                modelFilterExpanded = !modelFilterExpanded
+                            }
+                        }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedModelFilter,
+                            onValueChange = {},
+                            readOnly = true,
+                            enabled = selectedBrandFilter != ALL_WAREHOUSE_BRANDS,
+                            label = { Text("Модель машины") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(
+                                    expanded = modelFilterExpanded && selectedBrandFilter != ALL_WAREHOUSE_BRANDS
+                                )
+                            },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = modelFilterExpanded && selectedBrandFilter != ALL_WAREHOUSE_BRANDS,
+                            onDismissRequest = { modelFilterExpanded = false }
+                        ) {
+                            (listOf(ALL_WAREHOUSE_MODELS) + availableModelsForWarehouseFilter).forEach { modelOpt ->
+                                DropdownMenuItem(
+                                    text = { Text(modelOpt) },
+                                    onClick = {
+                                        selectedModelFilter = modelOpt
+                                        modelFilterExpanded = false
                                     }
                                 )
                             }
@@ -465,6 +595,15 @@ fun WarehouseScreen(
                     Text("Обновить")
                 }
             }
+
+            // Search input moved to top of the page
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Поиск товара") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             if (showCounts || hasActiveFilters) {
                 Row(
@@ -770,6 +909,9 @@ fun WarehouseScreen(
             mutableStateOf(itemToEdit.manufacturer.takeIf { it.isNotBlank() } ?: Product.MANUFACTURERS.first())
         }
         var manufacturerExpanded by remember { mutableStateOf(false) }
+        var customManufacturer by remember(itemToEdit) {
+            mutableStateOf(if (!Product.MANUFACTURERS.contains(itemToEdit.manufacturer) && itemToEdit.manufacturer.isNotBlank()) itemToEdit.manufacturer else "")
+        }
 
         var compatibilities by remember(itemToEdit) { mutableStateOf(initialCompat) }
         var selectedBrand by remember(itemToEdit) { mutableStateOf(Product.CAR_BRANDS.first()) }
@@ -901,6 +1043,17 @@ fun WarehouseScreen(
                         }
                     }
 
+                    if (manufacturer.equals("Другое", ignoreCase = true)) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = customManufacturer,
+                            onValueChange = { customManufacturer = it },
+                            label = { Text("Введите производителя") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -964,7 +1117,7 @@ fun WarehouseScreen(
                                                     selectedModels = if (picked) {
                                                         selectedModels.filterNot { it.equals(m, ignoreCase = true) }
                                                     } else {
-                                                        selectedModels + m
+                                                    selectedModels + m
                                                     }
                                                 },
                                                 label = { Text(m) }
@@ -1176,6 +1329,11 @@ fun WarehouseScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        val effectiveManuf = if (manufacturer.equals("Другое", ignoreCase = true)) {
+                            customManufacturer.trim()
+                        } else {
+                            manufacturer
+                        }
                         if (boxCode.isBlank()) {
                             editError = "Код коробки обязателен"
                             return@Button
@@ -1191,7 +1349,7 @@ fun WarehouseScreen(
                                 boxCode = boxCode,
                                 detailCode = detailCode,
                                 productType = productType,
-                                manufacturer = manufacturer,
+                                manufacturer = effectiveManuf,
                                 vehicleCompatibilities = compatibilities,
                                 characteristics = characteristics,
                                 note = note,

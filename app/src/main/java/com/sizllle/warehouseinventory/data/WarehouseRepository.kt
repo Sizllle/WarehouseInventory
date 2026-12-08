@@ -16,7 +16,8 @@ enum class SearchField(val label: String) {
     DETAIL_CODE("Код детали"),
     PRODUCT_TYPE("Тип товара"),
     MANUFACTURER("Производитель"),
-    CAR_BRAND("Марка машины")
+    CAR_BRAND("Марка машины"),
+    DESCRIPTION("По описанию")
 }
 
 class WarehouseRepository(
@@ -523,6 +524,7 @@ class WarehouseRepository(
                         item.manufacturer,
                         vehicleSearchText,
                         item.note,
+                        item.characteristics,
                         item.price?.let { Product.formatPrice(it) }.orEmpty()
                     ).any { it.lowercase().contains(q) }
 
@@ -531,6 +533,7 @@ class WarehouseRepository(
                     SearchField.PRODUCT_TYPE -> item.productType.lowercase().contains(q)
                     SearchField.MANUFACTURER -> item.manufacturer.lowercase().contains(q)
                     SearchField.CAR_BRAND -> vehicleSearchText.lowercase().contains(q)
+                    SearchField.DESCRIPTION -> (item.note + " " + item.characteristics).lowercase().contains(q)
                 }
             }
 
