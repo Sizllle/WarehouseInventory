@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.text.buildAnnotatedString
 import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
 import com.sizllle.warehouseinventory.data.SearchField
 import com.sizllle.warehouseinventory.data.SettingsPreferences
@@ -63,7 +64,6 @@ import com.sizllle.warehouseinventory.model.CarCompatibility
 import com.sizllle.warehouseinventory.model.Product
 import java.util.Locale
 import java.text.SimpleDateFormat
-import java.util.Date
 import kotlinx.coroutines.launch
 
 enum class WarehouseSortOption(val label: String) {
@@ -537,8 +537,9 @@ fun WarehouseScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "Коробка: ${group.boxCode}",
+                                    LabeledBoxCodeText(
+                                        labelPrefix = "Код коробки: ",
+                                        boxCode = group.boxCode,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -597,9 +598,15 @@ fun WarehouseScreen(
 
     val activeGroup = selectedGroup
     if (activeGroup != null && selectedProduct == null && editingProduct == null) {
+        val dialogTitle = buildAnnotatedString {
+            append("Коробка ")
+            append(buildHighlightedBoxCodeString(activeGroup.boxCode))
+            append(" (${activeGroup.count} шт.)")
+        }
+
         AlertDialog(
             onDismissRequest = { selectedGroup = null },
-            title = { Text("Коробка ${activeGroup.boxCode} (${activeGroup.count} шт.)") },
+            title = { Text(text = dialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -638,7 +645,11 @@ fun WarehouseScreen(
             title = { Text("Карточка товара") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Код коробки: ${product.boxCode}", fontWeight = FontWeight.Bold)
+                    LabeledBoxCodeText(
+                        labelPrefix = "Код коробки: ",
+                        boxCode = product.boxCode,
+                        fontWeight = FontWeight.Bold
+                    )
                     Text("Код детали: ${product.detailCode.ifBlank { "Не указан" }}")
                     Text("Тип товара: ${product.productType.ifBlank { "Не указан" }}")
                     Text("Производитель: ${product.manufacturer.ifBlank { "Не указан" }}")

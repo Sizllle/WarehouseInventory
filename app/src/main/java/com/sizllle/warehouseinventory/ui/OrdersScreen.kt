@@ -256,8 +256,9 @@ fun OrdersScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Коробка: ${group.boxCode}",
+                                LabeledBoxCodeText(
+                                    labelPrefix = "Коробка: ",
+                                    boxCode = group.boxCode,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )

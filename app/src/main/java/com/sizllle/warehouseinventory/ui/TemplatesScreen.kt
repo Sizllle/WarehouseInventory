@@ -604,8 +604,9 @@ fun TemplatesScreen(
                                 .clickable { detailTemplate = tpl }
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
-                                Text(
-                                    text = "Код: ${tpl.boxCode}",
+                                LabeledBoxCodeText(
+                                    labelPrefix = "Код: ",
+                                    boxCode = tpl.boxCode,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -666,7 +667,11 @@ fun TemplatesScreen(
             title = { Text("Шаблон: ${selected.boxCode}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Код товара: ${selected.boxCode}", fontWeight = FontWeight.Bold)
+                    LabeledBoxCodeText(
+                        labelPrefix = "Код товара: ",
+                        boxCode = selected.boxCode,
+                        fontWeight = FontWeight.Bold
+                    )
                     Text("Код детали: ${selected.detailCode.ifBlank { "Не указан" }}")
                     Text("Тип товара: ${selected.productType.ifBlank { "Не указан" }}")
                     Text("Производитель: ${selected.manufacturer.ifBlank { "Не указан" }}")
