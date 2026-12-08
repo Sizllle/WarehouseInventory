@@ -61,7 +61,8 @@ fun OrdersScreen(
     repository: WarehouseRepository,
     historyPreferences: ActivityHistoryPreferences? = null,
     markupPercent: Double = 0.0,
-    refreshTrigger: Int = 0
+    refreshTrigger: Int = 0,
+    onOpenOrderHistory: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -165,10 +166,19 @@ fun OrdersScreen(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        Text(
-            text = "Товары к заказу",
-            style = MaterialTheme.typography.headlineSmall
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Товары к заказу",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            OutlinedButton(onClick = onOpenOrderHistory) {
+                Text("📜 История заказов")
+            }
+        }
         if (showCounts) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(

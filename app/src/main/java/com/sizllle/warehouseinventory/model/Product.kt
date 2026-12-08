@@ -16,6 +16,7 @@ data class Product(
     val status: String = STATUS_IN_STOCK,
     val createdAt: String = "",
     val usedAt: String = "",
+    val orderedAt: String = "",
     val searchKeywords: List<String> = emptyList()
 ) {
     fun formattedVehicles(): String {
@@ -29,6 +30,7 @@ data class Product(
     companion object {
         const val STATUS_IN_STOCK = "in_stock"
         const val STATUS_TO_ORDER = "to_order"
+        const val STATUS_ORDER_HISTORY = "order_history"
         const val MAX_NOTE_WORDS = 20
 
         val PRODUCT_TYPES = listOf(

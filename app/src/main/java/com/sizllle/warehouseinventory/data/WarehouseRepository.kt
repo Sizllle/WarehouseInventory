@@ -140,7 +140,8 @@ class WarehouseRepository(
             shelf = (doc.getLong("shelf") ?: 1L).toInt(),
             status = doc.getString("status") ?: defaultStatus,
             createdAt = doc.getString("createdAt").orEmpty(),
-            usedAt = doc.getString("usedAt").orEmpty()
+            usedAt = doc.getString("usedAt").orEmpty(),
+            orderedAt = doc.getString("orderedAt").orEmpty()
         )
     }
 
@@ -659,13 +660,66 @@ class WarehouseRepository(
                 .get()
                 .await()
 
+            val orderedAtTimestamp = formatCurrentDateTime()
             val batch = db.batch()
             for (doc in snapshot.documents) {
-                batch.delete(doc.reference)
+                batch.update(
+                    doc.reference,
+                    mapOf(
+                        "status" to Product.STATUS_ORDER_HISTORY,
+                        "orderedAt" to orderedAtTimestamp
+                    )
+                )
             }
             batch.commit().await()
 
             Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun parseDateMillis(raw: String): Long? {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return null
+        return try {
+            val formatter = SimpleDateFormat("HH:mm dd.MM.yyyy", Locale.getDefault()).apply {
+                isLenient = false
+            }
+            formatter.parse(clean)?.time
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun getOrderHistoryProducts(): Result<List<Product>> {
+        return try {
+            val collection = productsCollection ?: return Result.success(emptyList())
+            val snapshot = collection
+                .whereEqualTo("status", Product.STATUS_ORDER_HISTORY)
+                .get()
+                .await()
+
+            val now = System.currentTimeMillis()
+            val sevenDaysMillis = 7L * 24 * 60 * 60 * 1000L
+            val validProducts = mutableListOf<Product>()
+
+            val db = firestore
+            val batch = db?.batch()
+
+            for (doc in snapshot.documents) {
+                val product = mapProductDoc(doc, Product.STATUS_ORDER_HISTORY)
+                val orderedTime = parseDateMillis(product.orderedAt)
+                if (orderedTime != null && (now - orderedTime > sevenDaysMillis)) {
+                    batch?.delete(doc.reference)
+                } else {
+                    validProducts.add(product)
+                }
+            }
+
+            batch?.commit()?.await()
+
+            Result.success(validProducts)
         } catch (e: Exception) {
             Result.failure(e)
         }
