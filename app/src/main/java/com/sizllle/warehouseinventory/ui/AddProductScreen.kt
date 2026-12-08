@@ -68,6 +68,7 @@ fun AddProductScreen(
 
     var manufacturer by remember { mutableStateOf(Product.MANUFACTURERS.first()) }
     var manufacturerExpanded by remember { mutableStateOf(false) }
+    var customManufacturer by remember { mutableStateOf("") }
 
     var carBrand by remember { mutableStateOf(Product.CAR_BRANDS.first()) }
     var carBrandExpanded by remember { mutableStateOf(false) }
@@ -169,6 +170,11 @@ fun AddProductScreen(
         val finalCompatibilities = effectiveCompatibilitiesForSave()
         val primaryBrand = finalCompatibilities.firstOrNull()?.brand
             ?: if (carBrand == "Не указано") "" else carBrand.trim()
+        val effectiveManufacturer = if (manufacturer.equals("Другое", ignoreCase = true)) {
+            customManufacturer.trim()
+        } else {
+            manufacturer
+        }
 
         isError = false
         isSaving = true
@@ -179,7 +185,7 @@ fun AddProductScreen(
                 boxCode = boxCode,
                 detailCode = detailCode,
                 productType = productType,
-                manufacturer = manufacturer,
+                manufacturer = effectiveManufacturer,
                 carBrand = primaryBrand,
                 vehicleCompatibilities = finalCompatibilities,
                 characteristics = characteristics,
@@ -196,6 +202,7 @@ fun AddProductScreen(
                 detailCode = ""
                 productType = Product.PRODUCT_TYPES.first()
                 manufacturer = Product.MANUFACTURERS.first()
+                customManufacturer = ""
                 carBrand = Product.CAR_BRANDS.first()
                 selectedModels = emptyList()
                 customModelText = ""
@@ -306,8 +313,17 @@ fun AddProductScreen(
                                 detailCode = tpl.detailCode
                                 productType = tpl.productType.takeIf { it.isNotBlank() }
                                     ?: Product.PRODUCT_TYPES.first()
-                                manufacturer = tpl.manufacturer.takeIf { it.isNotBlank() }
-                                    ?: Product.MANUFACTURERS.first()
+                                val cleanTplManuf = tpl.manufacturer.trim()
+                                if (cleanTplManuf.isNotBlank() && Product.MANUFACTURERS.contains(cleanTplManuf)) {
+                                    manufacturer = cleanTplManuf
+                                    customManufacturer = ""
+                                } else if (cleanTplManuf.isNotBlank()) {
+                                    manufacturer = "Другое"
+                                    customManufacturer = cleanTplManuf
+                                } else {
+                                    manufacturer = Product.MANUFACTURERS.first()
+                                    customManufacturer = ""
+                                }
                                 val tplCompat = if (tpl.vehicleCompatibilities.isNotEmpty()) {
                                     tpl.vehicleCompatibilities
                                 } else if (tpl.carBrand.isNotBlank()) {
@@ -417,6 +433,17 @@ fun AddProductScreen(
                     )
                 }
             }
+        }
+
+        if (manufacturer.equals("Другое", ignoreCase = true)) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = customManufacturer,
+                onValueChange = { customManufacturer = it },
+                label = { Text("Введите производителя") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         // Car make and model
