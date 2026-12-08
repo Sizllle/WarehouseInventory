@@ -76,6 +76,7 @@ fun OrderHistoryScreen(
     var isLoading by remember { mutableStateOf(false) }
     var selectedGroup by remember { mutableStateOf<OrderHistoryGroupItem?>(null) }
     var selectedProduct by remember { mutableStateOf<Product?>(null) }
+    var editingProduct by remember { mutableStateOf<Product?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     val totalHistoryItemsCount = remember(historyItems) {
@@ -338,6 +339,18 @@ fun OrderHistoryScreen(
                     if (product.characteristics.isNotBlank()) {
                         Text("Характеристики:\n${product.characteristics}")
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            selectedProduct = null
+                            selectedGroup = null
+                            editingProduct = product
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Редактировать")
+                    }
                 }
             },
             confirmButton = {},
@@ -350,6 +363,24 @@ fun OrderHistoryScreen(
                 ) {
                     Text("Закрыть")
                 }
+            }
+        )
+    }
+
+    val itemToEdit = editingProduct
+    if (itemToEdit != null) {
+        EditProductDialog(
+            itemToEdit = itemToEdit,
+            repository = repository,
+            settingsPreferences = settingsPreferences,
+            scope = scope,
+            onDismiss = { editingProduct = null },
+            onSaved = {
+                editingProduct = null
+                loadHistory()
+            },
+            onRecordAction = { title, details ->
+                historyPreferences?.recordAction(title, details)
             }
         )
     }

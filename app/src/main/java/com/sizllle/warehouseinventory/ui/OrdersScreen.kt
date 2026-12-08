@@ -85,6 +85,7 @@ fun OrdersScreen(
     var returnDialogGroup by remember { mutableStateOf<OrderGroupItem?>(null) }
     var selectedGroup by remember { mutableStateOf<OrderGroupItem?>(null) }
     var selectedProduct by remember { mutableStateOf<Product?>(null) }
+    var editingProduct by remember { mutableStateOf<Product?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     fun loadOrders() {
@@ -438,6 +439,19 @@ fun OrdersScreen(
                     if (product.characteristics.isNotBlank()) {
                         Text("Характеристики:\n${product.characteristics}")
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            selectedProduct = null
+                            selectedGroup = null
+                            editingProduct = product
+                        },
+                        enabled = busyBoxCode == null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Редактировать")
+                    }
                 }
             },
             confirmButton = {
@@ -460,6 +474,24 @@ fun OrdersScreen(
                 ) {
                     Text("Закрыть")
                 }
+            }
+        )
+    }
+
+    val itemToEdit = editingProduct
+    if (itemToEdit != null) {
+        EditProductDialog(
+            itemToEdit = itemToEdit,
+            repository = repository,
+            settingsPreferences = settingsPreferences,
+            scope = scope,
+            onDismiss = { editingProduct = null },
+            onSaved = {
+                editingProduct = null
+                loadOrders()
+            },
+            onRecordAction = { title, details ->
+                historyPreferences?.recordAction(title, details)
             }
         )
     }
