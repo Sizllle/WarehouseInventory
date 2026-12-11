@@ -208,7 +208,7 @@ fun WarehouseScreen(
     }
 
     var query by remember { mutableStateOf("") }
-    var selectedField by remember { mutableStateOf(SearchField.BOX_CODE) }
+    var selectedField by remember { mutableStateOf(SearchField.ALL) }
     var fieldDropdownExpanded by remember { mutableStateOf(false) }
 
     var selectedTypeFilter by remember { mutableStateOf(ALL_PRODUCT_TYPES_FILTER) }
@@ -220,7 +220,7 @@ fun WarehouseScreen(
     var selectedModelFilter by remember { mutableStateOf(ALL_WAREHOUSE_MODELS) }
     var modelFilterExpanded by remember { mutableStateOf(false) }
 
-    var selectedSort by remember { mutableStateOf(WarehouseSortOption.BOX_CODE_ASC) }
+    var selectedSort by remember { mutableStateOf(WarehouseSortOption.NEWEST_FIRST) }
     var sortDropdownExpanded by remember { mutableStateOf(false) }
 
     var rawProducts by remember { mutableStateOf<List<Product>>(emptyList()) }
@@ -300,19 +300,19 @@ fun WarehouseScreen(
     }
 
     val hasActiveFilters = query.isNotBlank() ||
-            selectedField != SearchField.BOX_CODE ||
+            selectedField != SearchField.ALL ||
             selectedTypeFilter != ALL_PRODUCT_TYPES_FILTER ||
             selectedBrandFilter != ALL_WAREHOUSE_BRANDS ||
             selectedModelFilter != ALL_WAREHOUSE_MODELS ||
-            selectedSort != WarehouseSortOption.BOX_CODE_ASC
+            selectedSort != WarehouseSortOption.NEWEST_FIRST
 
     fun resetFilters() {
         query = ""
-        selectedField = SearchField.BOX_CODE
+        selectedField = SearchField.ALL
         selectedTypeFilter = ALL_PRODUCT_TYPES_FILTER
         selectedBrandFilter = ALL_WAREHOUSE_BRANDS
         selectedModelFilter = ALL_WAREHOUSE_MODELS
-        selectedSort = WarehouseSortOption.BOX_CODE_ASC
+        selectedSort = WarehouseSortOption.NEWEST_FIRST
     }
 
     LaunchedEffect(groups) {
