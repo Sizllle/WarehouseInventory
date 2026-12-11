@@ -27,7 +27,28 @@ data class Product(
         }
         return carBrand.trim()
     }
+
+    fun detailCodesList(): List<String> {
+        return parseDetailCodes(detailCode)
+    }
+
     companion object {
+        fun parseDetailCodes(raw: String): List<String> {
+            if (raw.isBlank()) return emptyList()
+            return raw
+                .split(",", "/", ";", "\n")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        }
+
+        fun formatDetailCodes(codes: List<String>): String {
+            return codes
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .joinToString(", ")
+        }
         const val STATUS_IN_STOCK = "in_stock"
         const val STATUS_TO_ORDER = "to_order"
         const val STATUS_ORDER_HISTORY = "order_history"

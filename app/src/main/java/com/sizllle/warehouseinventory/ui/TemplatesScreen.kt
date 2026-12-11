@@ -741,7 +741,8 @@ fun TemplatesScreen(
         }
 
         var boxCode by remember(current, isCreatingNew) { mutableStateOf(current?.boxCode.orEmpty()) }
-        var detailCode by remember(current, isCreatingNew) { mutableStateOf(current?.detailCode.orEmpty()) }
+        var detailCodeInput by remember(current, isCreatingNew) { mutableStateOf("") }
+        var detailCodesList by remember(current, isCreatingNew) { mutableStateOf(Product.parseDetailCodes(current?.detailCode.orEmpty())) }
         var productType by remember(current, isCreatingNew) {
             mutableStateOf(
                 current?.productType?.takeIf { it.isNotBlank() } ?: Product.PRODUCT_TYPES.first()
@@ -830,12 +831,11 @@ fun TemplatesScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = detailCode,
-                        onValueChange = { detailCode = it },
-                        label = { Text("Код детали") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    DetailCodeInputSection(
+                        detailCodeInput = detailCodeInput,
+                        onDetailCodeInputChange = { detailCodeInput = it },
+                        detailCodesList = detailCodesList,
+                        onDetailCodesListChange = { detailCodesList = it }
                     )
                     ExposedDropdownMenuBox(
                         expanded = productTypeExpanded,
@@ -1152,13 +1152,16 @@ fun TemplatesScreen(
                         val parsedPrice = Product.parsePriceOrNull(priceText)
                         val cleanManufacturer = if (manufacturer == "Не указано") "" else manufacturer.trim()
                         val primaryBrand = compatibilities.firstOrNull()?.brand.orEmpty()
+                        val finalDetailCode = Product.formatDetailCodes(
+                            detailCodesList + Product.parseDetailCodes(detailCodeInput)
+                        )
 
                         isBusy = true
                         scope.launch {
                             if (current == null) {
                                 repository.createTemplate(
                                     boxCode = boxCode,
-                                    detailCode = detailCode,
+                                    detailCode = finalDetailCode,
                                     productType = productType,
                                     manufacturer = cleanManufacturer,
                                     carBrand = primaryBrand,
@@ -1184,7 +1187,7 @@ fun TemplatesScreen(
                             } else {
                                 val updatedTpl = current.copy(
                                     boxCode = boxCode.trim(),
-                                    detailCode = detailCode.trim(),
+                                    detailCode = finalDetailCode,
                                     productType = if (productType == "Не указано") "" else productType.trim(),
                                     manufacturer = cleanManufacturer,
                                     carBrand = primaryBrand,

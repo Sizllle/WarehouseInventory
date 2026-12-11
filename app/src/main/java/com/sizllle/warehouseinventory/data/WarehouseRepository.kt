@@ -109,7 +109,8 @@ class WarehouseRepository(
         note: String
     ): List<String> {
         val vehicleTokens = compatibilities.flatMap { listOf(it.brand) + it.models }
-        return (listOf(boxCode, detailCode, productType, manufacturer, note) + vehicleTokens)
+        val detailTokens = Product.parseDetailCodes(detailCode)
+        return (listOf(boxCode, detailCode, productType, manufacturer, note) + detailTokens + vehicleTokens)
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() && it != "не указано" }
             .distinct()

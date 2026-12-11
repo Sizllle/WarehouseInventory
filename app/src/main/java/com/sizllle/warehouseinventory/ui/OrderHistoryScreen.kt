@@ -96,10 +96,10 @@ fun OrderHistoryScreen(
                     val grouped = list
                         .groupBy { it.boxCode }
                         .map { (boxCode, itemsInGroup) ->
-                            val firstDetail = itemsInGroup
-                                .firstOrNull { it.detailCode.isNotBlank() }
-                                ?.detailCode
-                                .orEmpty()
+                            val allDetails = itemsInGroup
+                                .flatMap { it.detailCodesList() }
+                                .distinct()
+                                .joinToString(", ")
                             val firstPrice = itemsInGroup.firstOrNull { it.price != null }?.price
                             val orderedDates = itemsInGroup
                                 .map { it.orderedAt.trim() }
@@ -108,7 +108,7 @@ fun OrderHistoryScreen(
                                 .joinToString(", ")
                             OrderHistoryGroupItem(
                                 boxCode = boxCode,
-                                detailCode = firstDetail,
+                                detailCode = allDetails,
                                 price = firstPrice,
                                 orderedAtSummary = orderedDates,
                                 items = itemsInGroup

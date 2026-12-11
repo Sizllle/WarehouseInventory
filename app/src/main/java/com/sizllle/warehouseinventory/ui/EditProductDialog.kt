@@ -68,7 +68,8 @@ fun EditProductDialog(
     }
 
     var boxCode by remember(itemToEdit) { mutableStateOf(itemToEdit.boxCode) }
-    var detailCode by remember(itemToEdit) { mutableStateOf(itemToEdit.detailCode) }
+    var detailCodeInput by remember(itemToEdit) { mutableStateOf("") }
+    var detailCodesList by remember(itemToEdit) { mutableStateOf(Product.parseDetailCodes(itemToEdit.detailCode)) }
     var productType by remember(itemToEdit) {
         mutableStateOf(itemToEdit.productType.takeIf { it.isNotBlank() } ?: Product.PRODUCT_TYPES.first())
     }
@@ -146,12 +147,11 @@ fun EditProductDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = detailCode,
-                    onValueChange = { detailCode = it },
-                    label = { Text("Код детали") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                DetailCodeInputSection(
+                    detailCodeInput = detailCodeInput,
+                    onDetailCodeInputChange = { detailCodeInput = it },
+                    detailCodesList = detailCodesList,
+                    onDetailCodesListChange = { detailCodesList = it }
                 )
                 ExposedDropdownMenuBox(
                     expanded = productTypeExpanded,
@@ -514,10 +514,13 @@ fun EditProductDialog(
                     }
                     isSavingEdit = true
                     scope.launch {
+                        val finalDetailCode = Product.formatDetailCodes(
+                            detailCodesList + Product.parseDetailCodes(detailCodeInput)
+                        )
                         repository.updateProduct(
                             targetProduct = itemToEdit,
                             boxCode = boxCode,
-                            detailCode = detailCode,
+                            detailCode = finalDetailCode,
                             productType = productType,
                             manufacturer = effectiveManuf,
                             vehicleCompatibilities = compatibilities,

@@ -62,7 +62,8 @@ fun AddProductScreen(
     val settingsPreferences = remember { SettingsPreferences(context) }
 
     var boxCode by remember { mutableStateOf("") }
-    var detailCode by remember { mutableStateOf("") }
+    var detailCodeInput by remember { mutableStateOf("") }
+    var detailCodesList by remember { mutableStateOf<List<String>>(emptyList()) }
     var productType by remember { mutableStateOf(Product.PRODUCT_TYPES.first()) }
     var productTypeExpanded by remember { mutableStateOf(false) }
 
@@ -179,11 +180,14 @@ fun AddProductScreen(
         isError = false
         isSaving = true
         statusMessage = null
+        val effectiveDetailCode = Product.formatDetailCodes(
+            detailCodesList + Product.parseDetailCodes(detailCodeInput)
+        )
 
         scope.launch {
             val result = repository.addProduct(
                 boxCode = boxCode,
-                detailCode = detailCode,
+                detailCode = effectiveDetailCode,
                 productType = productType,
                 manufacturer = effectiveManufacturer,
                 carBrand = primaryBrand,
@@ -199,7 +203,8 @@ fun AddProductScreen(
             isSaving = false
             result.onSuccess {
                 boxCode = ""
-                detailCode = ""
+                detailCodeInput = ""
+                detailCodesList = emptyList()
                 productType = Product.PRODUCT_TYPES.first()
                 manufacturer = Product.MANUFACTURERS.first()
                 customManufacturer = ""
@@ -310,7 +315,8 @@ fun AddProductScreen(
                         Button(
                             onClick = {
                                 boxCode = tpl.boxCode
-                                detailCode = tpl.detailCode
+                                detailCodesList = Product.parseDetailCodes(tpl.detailCode)
+                                detailCodeInput = ""
                                 productType = tpl.productType.takeIf { it.isNotBlank() }
                                     ?: Product.PRODUCT_TYPES.first()
                                 val cleanTplManuf = tpl.manufacturer.trim()
@@ -366,12 +372,11 @@ fun AddProductScreen(
             }
         }
 
-        OutlinedTextField(
-            value = detailCode,
-            onValueChange = { detailCode = it },
-            label = { Text("Код детали") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+        DetailCodeInputSection(
+            detailCodeInput = detailCodeInput,
+            onDetailCodeInputChange = { detailCodeInput = it },
+            detailCodesList = detailCodesList,
+            onDetailCodesListChange = { detailCodesList = it }
         )
 
         ExposedDropdownMenuBox(
@@ -789,9 +794,12 @@ fun AddProductScreen(
                 statusMessage = null
 
                 scope.launch {
+                    val effectiveDetailCode = Product.formatDetailCodes(
+                        detailCodesList + Product.parseDetailCodes(detailCodeInput)
+                    )
                     val result = repository.createTemplate(
                         boxCode = boxCode,
-                        detailCode = detailCode,
+                        detailCode = effectiveDetailCode,
                         productType = productType,
                         manufacturer = manufacturer,
                         carBrand = primaryBrand,

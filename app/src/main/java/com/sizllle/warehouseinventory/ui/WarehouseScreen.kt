@@ -270,10 +270,10 @@ fun WarehouseScreen(
         val builtGroups = filteredItems
             .groupBy { it.boxCode }
             .map { (boxCode, boxItems) ->
-                val firstDetail = boxItems
-                    .firstOrNull { it.detailCode.isNotBlank() }
-                    ?.detailCode
-                    .orEmpty()
+                val allDetails = boxItems
+                    .flatMap { it.detailCodesList() }
+                    .distinct()
+                    .joinToString(", ")
                 val firstType = boxItems
                     .firstOrNull { it.productType.isNotBlank() }
                     ?.productType
@@ -285,7 +285,7 @@ fun WarehouseScreen(
                 val resolvedPrice = boxItems.firstOrNull { it.price != null }?.price
                 WarehouseBoxGroup(
                     boxCode = boxCode,
-                    detailCode = firstDetail,
+                    detailCode = allDetails,
                     productType = firstType,
                     note = firstNote,
                     price = resolvedPrice,
@@ -899,7 +899,8 @@ fun WarehouseScreen(
         }
 
         var boxCode by remember(itemToEdit) { mutableStateOf(itemToEdit.boxCode) }
-        var detailCode by remember(itemToEdit) { mutableStateOf(itemToEdit.detailCode) }
+        var detailCodeInput by remember(itemToEdit) { mutableStateOf("") }
+        var detailCodesList by remember(itemToEdit) { mutableStateOf(Product.parseDetailCodes(itemToEdit.detailCode)) }
         var productType by remember(itemToEdit) {
             mutableStateOf(itemToEdit.productType.takeIf { it.isNotBlank() } ?: Product.PRODUCT_TYPES.first())
         }
@@ -976,12 +977,11 @@ fun WarehouseScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = detailCode,
-                        onValueChange = { detailCode = it },
-                        label = { Text("Код детали") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    DetailCodeInputSection(
+                        detailCodeInput = detailCodeInput,
+                        onDetailCodeInputChange = { detailCodeInput = it },
+                        detailCodesList = detailCodesList,
+                        onDetailCodesListChange = { detailCodesList = it }
                     )
                     ExposedDropdownMenuBox(
                         expanded = productTypeExpanded,
@@ -1344,10 +1344,13 @@ fun WarehouseScreen(
                         }
                         isSavingEdit = true
                         scope.launch {
+                            val finalDetailCode = Product.formatDetailCodes(
+                                detailCodesList + Product.parseDetailCodes(detailCodeInput)
+                            )
                             repository.updateProduct(
                                 targetProduct = itemToEdit,
                                 boxCode = boxCode,
-                                detailCode = detailCode,
+                                detailCode = finalDetailCode,
                                 productType = productType,
                                 manufacturer = effectiveManuf,
                                 vehicleCompatibilities = compatibilities,
