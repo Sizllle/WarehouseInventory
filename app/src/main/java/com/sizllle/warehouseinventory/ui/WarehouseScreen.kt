@@ -901,10 +901,25 @@ fun WarehouseScreen(
         var boxCode by remember(itemToEdit) { mutableStateOf(itemToEdit.boxCode) }
         var detailCodeInput by remember(itemToEdit) { mutableStateOf("") }
         var detailCodesList by remember(itemToEdit) { mutableStateOf(Product.parseDetailCodes(itemToEdit.detailCode)) }
+        var selectedCategory by remember(itemToEdit) { mutableStateOf(itemToEdit.category.ifBlank { Product.CATEGORY_GENERATOR }) }
         var productType by remember(itemToEdit) {
-            mutableStateOf(itemToEdit.productType.takeIf { it.isNotBlank() } ?: Product.PRODUCT_TYPES.first())
+            mutableStateOf(itemToEdit.productType.takeIf { it.isNotBlank() } ?: Product.GENERATOR_PRODUCT_TYPES.first())
         }
         var productTypeExpanded by remember { mutableStateOf(false) }
+
+        val currentProductTypes = remember(selectedCategory) {
+            when (selectedCategory) {
+                Product.CATEGORY_GENERATOR -> Product.GENERATOR_PRODUCT_TYPES
+                Product.CATEGORY_STARTER -> Product.STARTER_PRODUCT_TYPES
+                else -> Product.PRODUCT_TYPES
+            }
+        }
+
+        LaunchedEffect(selectedCategory) {
+            if (!currentProductTypes.contains(productType) && productType.isNotBlank()) {
+                productType = currentProductTypes.firstOrNull() ?: "Не указано"
+            }
+        }
 
         var manufacturer by remember(itemToEdit) {
             mutableStateOf(itemToEdit.manufacturer.takeIf { it.isNotBlank() } ?: Product.MANUFACTURERS.first())
@@ -977,6 +992,26 @@ fun WarehouseScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Text(
+                        text = "Категория товара:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Product.PRODUCT_CATEGORIES.forEach { categoryOpt ->
+                            val isSelected = selectedCategory == categoryOpt
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedCategory = categoryOpt },
+                                label = { Text(categoryOpt) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
                     DetailCodeInputSection(
                         detailCodeInput = detailCodeInput,
                         onDetailCodeInputChange = { detailCodeInput = it },
@@ -1001,7 +1036,7 @@ fun WarehouseScreen(
                             expanded = productTypeExpanded,
                             onDismissRequest = { productTypeExpanded = false }
                         ) {
-                            Product.PRODUCT_TYPES.forEach { opt ->
+                            currentProductTypes.forEach { opt ->
                                 DropdownMenuItem(
                                     text = { Text(opt) },
                                     onClick = {
@@ -1351,6 +1386,7 @@ fun WarehouseScreen(
                                 targetProduct = itemToEdit,
                                 boxCode = boxCode,
                                 detailCode = finalDetailCode,
+                                category = selectedCategory,
                                 productType = productType,
                                 manufacturer = effectiveManuf,
                                 vehicleCompatibilities = compatibilities,

@@ -120,11 +120,14 @@ class WarehouseRepository(
         val compatibilities = doc.getCompatibilities()
         val legacyBrand = doc.getString("carBrand").orEmpty()
         val effectiveBrand = compatibilities.firstOrNull()?.brand ?: legacyBrand
+        val rawCat = doc.getString("category").orEmpty()
+        val effectiveCat = if (rawCat.isBlank()) Product.CATEGORY_GENERATOR else rawCat
 
         return Product(
             id = doc.id,
             boxCode = doc.getString("boxCode").orEmpty(),
             detailCode = doc.getString("detailCode").orEmpty(),
+            category = effectiveCat,
             productType = doc.getString("productType").orEmpty(),
             manufacturer = doc.getString("manufacturer").orEmpty(),
             carBrand = effectiveBrand,
@@ -151,11 +154,14 @@ class WarehouseRepository(
         val compatibilities = doc.getCompatibilities()
         val legacyBrand = doc.getString("carBrand").orEmpty()
         val effectiveBrand = compatibilities.firstOrNull()?.brand ?: legacyBrand
+        val rawCat = doc.getString("category").orEmpty()
+        val effectiveCat = if (rawCat.isBlank()) Product.CATEGORY_GENERATOR else rawCat
 
         return ProductTemplate(
             id = doc.id,
             boxCode = doc.getString("boxCode").orEmpty(),
             detailCode = doc.getString("detailCode").orEmpty(),
+            category = effectiveCat,
             productType = doc.getString("productType").orEmpty(),
             manufacturer = doc.getString("manufacturer").orEmpty(),
             carBrand = effectiveBrand,
@@ -177,6 +183,7 @@ class WarehouseRepository(
     suspend fun addProduct(
         boxCode: String,
         detailCode: String,
+        category: String = Product.CATEGORY_GENERATOR,
         productType: String,
         manufacturer: String,
         carBrand: String,
@@ -265,6 +272,7 @@ class WarehouseRepository(
                     "boxCodeLower" to cleanBoxCode.lowercase(),
                     "detailCode" to detailCode.trim(),
                     "detailCodeLower" to detailCode.trim().lowercase(),
+                    "category" to category.trim(),
                     "productType" to cleanProductType,
                     "productTypeLower" to cleanProductType.lowercase(),
                     "manufacturer" to cleanManufacturer,
@@ -296,6 +304,7 @@ class WarehouseRepository(
         targetProduct: Product,
         boxCode: String,
         detailCode: String,
+        category: String,
         productType: String,
         manufacturer: String,
         vehicleCompatibilities: List<CarCompatibility>,
@@ -364,6 +373,7 @@ class WarehouseRepository(
                     "boxCodeLower" to cleanBoxCode.lowercase(),
                     "detailCode" to cleanDetailCode,
                     "detailCodeLower" to cleanDetailCode.lowercase(),
+                    "category" to category.trim(),
                     "productType" to cleanProductType,
                     "productTypeLower" to cleanProductType.lowercase(),
                     "manufacturer" to cleanManufacturer,
@@ -396,6 +406,7 @@ class WarehouseRepository(
                     "boxCode" to cleanBoxCode,
                     "boxCodeLower" to cleanBoxCode.lowercase(),
                     "detailCode" to cleanDetailCode,
+                    "category" to category.trim(),
                     "productType" to cleanProductType,
                     "manufacturer" to cleanManufacturer,
                     "carBrand" to cleanCarBrand,
@@ -471,6 +482,7 @@ class WarehouseRepository(
                     "boxCodeLower" to cleanBoxCode.lowercase(),
                     "detailCode" to cleanDetailCode,
                     "detailCodeLower" to cleanDetailCode.lowercase(),
+                    "category" to template.category.trim(),
                     "productType" to cleanProductType,
                     "productTypeLower" to cleanProductType.lowercase(),
                     "manufacturer" to cleanManufacturer,
@@ -766,6 +778,7 @@ class WarehouseRepository(
     suspend fun createTemplate(
         boxCode: String,
         detailCode: String,
+        category: String = Product.CATEGORY_GENERATOR,
         productType: String,
         manufacturer: String,
         carBrand: String,
@@ -811,6 +824,7 @@ class WarehouseRepository(
                 "boxCode" to cleanBoxCode,
                 "boxCodeLower" to cleanBoxCode.lowercase(),
                 "detailCode" to detailCode.trim(),
+                "category" to category.trim(),
                 "productType" to cleanProductType,
                 "manufacturer" to cleanManufacturer,
                 "carBrand" to cleanCarBrand,
@@ -869,6 +883,7 @@ class WarehouseRepository(
                 "boxCode" to cleanBoxCode,
                 "boxCodeLower" to cleanBoxCode.lowercase(),
                 "detailCode" to template.detailCode.trim(),
+                "category" to template.category.trim(),
                 "productType" to cleanProductType,
                 "manufacturer" to cleanManufacturer,
                 "carBrand" to cleanCarBrand,

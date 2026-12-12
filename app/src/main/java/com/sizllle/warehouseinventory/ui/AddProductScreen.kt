@@ -64,8 +64,23 @@ fun AddProductScreen(
     var boxCode by remember { mutableStateOf("") }
     var detailCodeInput by remember { mutableStateOf("") }
     var detailCodesList by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedCategory by remember { mutableStateOf(Product.CATEGORY_NONE) }
     var productType by remember { mutableStateOf(Product.PRODUCT_TYPES.first()) }
     var productTypeExpanded by remember { mutableStateOf(false) }
+
+    val currentProductTypes = remember(selectedCategory) {
+        when (selectedCategory) {
+            Product.CATEGORY_GENERATOR -> Product.GENERATOR_PRODUCT_TYPES
+            Product.CATEGORY_STARTER -> Product.STARTER_PRODUCT_TYPES
+            else -> Product.PRODUCT_TYPES
+        }
+    }
+
+    LaunchedEffect(selectedCategory) {
+        if (!currentProductTypes.contains(productType) && productType.isNotBlank()) {
+            productType = currentProductTypes.firstOrNull() ?: "Не указано"
+        }
+    }
 
     var manufacturer by remember { mutableStateOf(Product.MANUFACTURERS.first()) }
     var manufacturerExpanded by remember { mutableStateOf(false) }
@@ -188,6 +203,7 @@ fun AddProductScreen(
             val result = repository.addProduct(
                 boxCode = boxCode,
                 detailCode = effectiveDetailCode,
+                category = selectedCategory,
                 productType = productType,
                 manufacturer = effectiveManufacturer,
                 carBrand = primaryBrand,
@@ -315,10 +331,11 @@ fun AddProductScreen(
                         Button(
                             onClick = {
                                 boxCode = tpl.boxCode
+                                selectedCategory = tpl.category.ifBlank { Product.CATEGORY_GENERATOR }
                                 detailCodesList = Product.parseDetailCodes(tpl.detailCode)
                                 detailCodeInput = ""
                                 productType = tpl.productType.takeIf { it.isNotBlank() }
-                                    ?: Product.PRODUCT_TYPES.first()
+                                    ?: Product.GENERATOR_PRODUCT_TYPES.first()
                                 val cleanTplManuf = tpl.manufacturer.trim()
                                 if (cleanTplManuf.isNotBlank() && Product.MANUFACTURERS.contains(cleanTplManuf)) {
                                     manufacturer = cleanTplManuf
@@ -372,6 +389,26 @@ fun AddProductScreen(
             }
         }
 
+        Text(
+            text = "Категория товара:",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Product.PRODUCT_CATEGORIES.forEach { categoryOpt ->
+                val isSelected = selectedCategory == categoryOpt
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { selectedCategory = categoryOpt },
+                    label = { Text(categoryOpt) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
         DetailCodeInputSection(
             detailCodeInput = detailCodeInput,
             onDetailCodeInputChange = { detailCodeInput = it },
@@ -397,7 +434,7 @@ fun AddProductScreen(
                 expanded = productTypeExpanded,
                 onDismissRequest = { productTypeExpanded = false }
             ) {
-                Product.PRODUCT_TYPES.forEach { typeOption ->
+                currentProductTypes.forEach { typeOption ->
                     DropdownMenuItem(
                         text = { Text(typeOption) },
                         onClick = {
@@ -800,6 +837,7 @@ fun AddProductScreen(
                     val result = repository.createTemplate(
                         boxCode = boxCode,
                         detailCode = effectiveDetailCode,
+                        category = selectedCategory,
                         productType = productType,
                         manufacturer = manufacturer,
                         carBrand = primaryBrand,

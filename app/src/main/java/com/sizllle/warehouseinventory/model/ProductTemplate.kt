@@ -4,6 +4,7 @@ data class ProductTemplate(
     val id: String = "",
     val boxCode: String = "",
     val detailCode: String = "",
+    val category: String = Product.CATEGORY_GENERATOR,
     val productType: String = "",
     val manufacturer: String = "",
     val carBrand: String = "",

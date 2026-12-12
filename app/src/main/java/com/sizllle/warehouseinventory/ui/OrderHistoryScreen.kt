@@ -6,19 +6,34 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,10 +47,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sizllle.warehouseinventory.data.ActivityHistoryPreferences
+import com.sizllle.warehouseinventory.data.SearchField
 import com.sizllle.warehouseinventory.data.SettingsPreferences
 import com.sizllle.warehouseinventory.data.WarehouseRepository
 import com.sizllle.warehouseinventory.model.Product
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 data class OrderHistoryGroupItem(
     val boxCode: String,
@@ -55,6 +73,53 @@ data class OrderHistoryGroupItem(
         }
 }
 
+private fun parseOrderedAtMillis(raw: String): Long? {
+    val clean = raw.trim()
+    if (clean.isEmpty()) return null
+    return try {
+        val formatter = SimpleDateFormat("HH:mm dd.MM.yyyy", Locale.getDefault()).apply {
+            isLenient = false
+        }
+        formatter.parse(clean)?.time
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun sortOrderHistoryGroups(
+    groups: List<OrderHistoryGroupItem>,
+    sortOption: WarehouseSortOption
+): List<OrderHistoryGroupItem> {
+    return when (sortOption) {
+        WarehouseSortOption.BOX_CODE_ASC -> groups.sortedWith(
+            compareBy<OrderHistoryGroupItem> { it.boxCode.isBlank() }
+                .thenBy { it.boxCode.trim().uppercase(Locale.ROOT) }
+        )
+
+        WarehouseSortOption.BOX_CODE_DESC -> groups.sortedWith(
+            compareBy<OrderHistoryGroupItem> { it.boxCode.isBlank() }
+                .thenByDescending { it.boxCode.trim().uppercase(Locale.ROOT) }
+        )
+
+        WarehouseSortOption.NEWEST_FIRST -> groups.sortedWith(
+            compareBy<OrderHistoryGroupItem> { group ->
+                group.items.maxOfOrNull { parseOrderedAtMillis(it.orderedAt) ?: 0L } == null
+            }.thenByDescending { group ->
+                group.items.maxOfOrNull { parseOrderedAtMillis(it.orderedAt) ?: 0L } ?: 0L
+            }.thenBy { it.boxCode.trim().uppercase(Locale.ROOT) }
+        )
+
+        WarehouseSortOption.OLDEST_FIRST -> groups.sortedWith(
+            compareBy<OrderHistoryGroupItem> { group ->
+                group.items.minOfOrNull { parseOrderedAtMillis(it.orderedAt) ?: Long.MAX_VALUE } == null
+            }.thenBy { group ->
+                group.items.minOfOrNull { parseOrderedAtMillis(it.orderedAt) ?: Long.MAX_VALUE } ?: Long.MAX_VALUE
+            }.thenBy { it.boxCode.trim().uppercase(Locale.ROOT) }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrderHistoryScreen(
     repository: WarehouseRepository,
@@ -65,12 +130,20 @@ fun OrderHistoryScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val settingsPreferences = remember { SettingsPreferences(context) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val showCounts = remember(settingsPreferences) {
         settingsPreferences.isCountsDisplayEnabled()
     }
     val hasMarkup = markupPercent > 0.0
 
-    var historyItems by remember { mutableStateOf<List<OrderHistoryGroupItem>>(emptyList()) }
+    var query by remember { mutableStateOf("") }
+    var selectedField by remember { mutableStateOf(SearchField.ALL) }
+    var fieldDropdownExpanded by remember { mutableStateOf(false) }
+
+    var selectedSort by remember { mutableStateOf(WarehouseSortOption.NEWEST_FIRST) }
+    var sortDropdownExpanded by remember { mutableStateOf(false) }
+
+    var rawHistoryProducts by remember { mutableStateOf<List<Product>>(emptyList()) }
     var totalHistorySum by remember { mutableStateOf(0.0) }
     var hasAnyPrice by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
@@ -79,8 +152,14 @@ fun OrderHistoryScreen(
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    val totalHistoryItemsCount = remember(historyItems) {
-        historyItems.sumOf { it.count }
+    val hasActiveFilters = query.isNotBlank() ||
+            selectedField != SearchField.ALL ||
+            selectedSort != WarehouseSortOption.NEWEST_FIRST
+
+    fun resetFilters() {
+        query = ""
+        selectedField = SearchField.ALL
+        selectedSort = WarehouseSortOption.NEWEST_FIRST
     }
 
     fun loadHistory() {
@@ -89,33 +168,10 @@ fun OrderHistoryScreen(
             errorText = null
             repository.getOrderHistoryProducts()
                 .onSuccess { list ->
+                    rawHistoryProducts = list
                     val pricedValues = list.mapNotNull { it.price }
                     hasAnyPrice = pricedValues.isNotEmpty()
                     totalHistorySum = pricedValues.sum()
-
-                    val grouped = list
-                        .groupBy { it.boxCode }
-                        .map { (boxCode, itemsInGroup) ->
-                            val allDetails = itemsInGroup
-                                .flatMap { it.detailCodesList() }
-                                .distinct()
-                                .joinToString(", ")
-                            val firstPrice = itemsInGroup.firstOrNull { it.price != null }?.price
-                            val orderedDates = itemsInGroup
-                                .map { it.orderedAt.trim() }
-                                .filter { it.isNotEmpty() }
-                                .distinct()
-                                .joinToString(", ")
-                            OrderHistoryGroupItem(
-                                boxCode = boxCode,
-                                detailCode = allDetails,
-                                price = firstPrice,
-                                orderedAtSummary = orderedDates,
-                                items = itemsInGroup
-                            )
-                        }
-                        .sortedByDescending { it.items.maxOfOrNull { p -> p.orderedAt } ?: "" }
-                    historyItems = grouped
                 }
                 .onFailure {
                     errorText = it.localizedMessage ?: "Ошибка загрузки истории заказов"
@@ -128,129 +184,329 @@ fun OrderHistoryScreen(
         loadHistory()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "История заказов (7 дней)",
-                style = MaterialTheme.typography.headlineSmall
-            )
-            OutlinedButton(onClick = onBack) {
-                Text("Назад")
+    val filteredProducts = remember(rawHistoryProducts, query, selectedField) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) {
+            rawHistoryProducts
+        } else {
+            rawHistoryProducts.filter { item ->
+                val vehicleSearchText = item.formattedVehicles()
+                when (selectedField) {
+                    SearchField.ALL -> listOf(
+                        item.boxCode,
+                        item.detailCode,
+                        item.productType,
+                        item.manufacturer,
+                        vehicleSearchText,
+                        item.note,
+                        item.characteristics,
+                        item.price?.let { Product.formatPrice(it) }.orEmpty()
+                    ).any { it.lowercase().contains(q) }
+
+                    SearchField.BOX_CODE -> item.boxCode.lowercase().contains(q)
+                    SearchField.DETAIL_CODE -> item.detailCode.lowercase().contains(q)
+                    SearchField.PRODUCT_TYPE -> item.productType.lowercase().contains(q)
+                    SearchField.MANUFACTURER -> item.manufacturer.lowercase().contains(q)
+                    SearchField.CAR_BRAND -> vehicleSearchText.lowercase().contains(q)
+                    SearchField.DESCRIPTION -> (item.note + " " + item.characteristics).lowercase().contains(q)
+                }
             }
         }
-        Spacer(modifier = Modifier.height(10.dp))
+    }
 
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer
-            ),
-            modifier = Modifier.fillMaxWidth()
+    val historyItems = remember(filteredProducts, selectedSort) {
+        val grouped = filteredProducts
+            .groupBy { it.boxCode }
+            .map { (boxCode, itemsInGroup) ->
+                val allDetails = itemsInGroup
+                    .flatMap { it.detailCodesList() }
+                    .distinct()
+                    .joinToString(", ")
+                val firstPrice = itemsInGroup.firstOrNull { it.price != null }?.price
+                val orderedDates = itemsInGroup
+                    .map { it.orderedAt.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .joinToString(", ")
+                OrderHistoryGroupItem(
+                    boxCode = boxCode,
+                    detailCode = allDetails,
+                    price = firstPrice,
+                    orderedAtSummary = orderedDates,
+                    items = itemsInGroup
+                )
+            }
+        sortOrderHistoryGroups(grouped, selectedSort)
+    }
+
+    val totalHistoryItemsCount = remember(historyItems) {
+        historyItems.sumOf { it.count }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(340.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Фильтры и сортировка",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedButton(onClick = { scope.launch { drawerState.close() } }) {
+                            Text("✕ Закрыть")
+                        }
+                    }
+
+                    // Search field dropdown
+                    ExposedDropdownMenuBox(
+                        expanded = fieldDropdownExpanded,
+                        onExpandedChange = { fieldDropdownExpanded = !fieldDropdownExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedField.label,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Искать по") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = fieldDropdownExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = fieldDropdownExpanded,
+                            onDismissRequest = { fieldDropdownExpanded = false }
+                        ) {
+                            SearchField.entries.forEach { field ->
+                                DropdownMenuItem(
+                                    text = { Text(field.label) },
+                                    onClick = {
+                                        selectedField = field
+                                        fieldDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Sorting dropdown
+                    ExposedDropdownMenuBox(
+                        expanded = sortDropdownExpanded,
+                        onExpandedChange = { sortDropdownExpanded = !sortDropdownExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedSort.label,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Сортировка") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sortDropdownExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = sortDropdownExpanded,
+                            onDismissRequest = { sortDropdownExpanded = false }
+                        ) {
+                            WarehouseSortOption.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    onClick = {
+                                        selectedSort = option
+                                        sortDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (hasActiveFilters) {
+                            OutlinedButton(
+                                onClick = { resetFilters() },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Сбросить")
+                            }
+                        }
+                        Button(
+                            onClick = { scope.launch { drawerState.close() } },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Применить")
+                        }
+                    }
+                }
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
                     Text(
-                        text = "Итого в истории заказов:",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium
+                        text = "История заказов (7 дней)",
+                        style = MaterialTheme.typography.headlineSmall
                     )
-                    if (showCounts) {
-                        Text(
-                            text = "Количество: $totalHistoryItemsCount шт. (${historyItems.size} поз.)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    OutlinedButton(
+                        onClick = { scope.launch { drawerState.open() } },
+                        colors = if (hasActiveFilters) ButtonDefaults.outlinedButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                        ) else ButtonDefaults.outlinedButtonColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (hasActiveFilters) "Фильтры (активно)" else "Фильтры")
                     }
                 }
-                val effectiveTotal = SettingsPreferences.applyMarkup(totalHistorySum, markupPercent)
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(onClick = onBack) {
+                    Text("Назад")
+                }
+            }
+
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Поиск (${selectedField.label})") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Итого в истории заказов:",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (showCounts) {
+                            Text(
+                                text = "Количество: $totalHistoryItemsCount шт. (${historyItems.size} поз.)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    val effectiveTotal = SettingsPreferences.applyMarkup(totalHistorySum, markupPercent)
+                    Text(
+                        text = if (hasAnyPrice) Product.formatPrice(effectiveTotal) else "—",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            if (errorText != null) {
                 Text(
-                    text = if (hasAnyPrice) Product.formatPrice(effectiveTotal) else "—",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    text = errorText!!,
+                    color = MaterialTheme.colorScheme.error
                 )
             }
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        if (errorText != null) {
-            Text(
-                text = errorText!!,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-
-        if (isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
-        } else if (historyItems.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("История заказов пуста")
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(historyItems, key = { it.boxCode }) { group ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selectedProduct = null
-                                selectedGroup = group
-                            }
-                    ) {
-                        Row(
+            if (isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else if (historyItems.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("История заказов пуста")
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(historyItems, key = { it.boxCode }) { group ->
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .clickable {
+                                    selectedProduct = null
+                                    selectedGroup = group
+                                }
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                LabeledBoxCodeText(
-                                    labelPrefix = "Коробка: ",
-                                    boxCode = group.boxCode,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Деталь: ${group.detailCode.ifBlank { "—" }}",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                Text(
-                                    text = "Заказано: ${group.count} шт.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Время заказа: ${group.orderedAtSummary.ifBlank { "Не указано" }}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    LabeledBoxCodeText(
+                                        labelPrefix = "Коробка: ",
+                                        boxCode = group.boxCode,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Деталь: ${group.detailCode.ifBlank { "—" }}",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        text = "Заказано: ${group.count} шт.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Время заказа: ${group.orderedAtSummary.ifBlank { "Не указано" }}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

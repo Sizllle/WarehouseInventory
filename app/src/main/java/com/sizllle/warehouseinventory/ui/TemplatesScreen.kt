@@ -743,12 +743,27 @@ fun TemplatesScreen(
         var boxCode by remember(current, isCreatingNew) { mutableStateOf(current?.boxCode.orEmpty()) }
         var detailCodeInput by remember(current, isCreatingNew) { mutableStateOf("") }
         var detailCodesList by remember(current, isCreatingNew) { mutableStateOf(Product.parseDetailCodes(current?.detailCode.orEmpty())) }
+        var selectedCategory by remember(current, isCreatingNew) { mutableStateOf(current?.category?.ifBlank { Product.CATEGORY_NONE } ?: Product.CATEGORY_NONE) }
         var productType by remember(current, isCreatingNew) {
             mutableStateOf(
                 current?.productType?.takeIf { it.isNotBlank() } ?: Product.PRODUCT_TYPES.first()
             )
         }
         var productTypeExpanded by remember { mutableStateOf(false) }
+
+        val currentProductTypes = remember(selectedCategory) {
+            when (selectedCategory) {
+                Product.CATEGORY_GENERATOR -> Product.GENERATOR_PRODUCT_TYPES
+                Product.CATEGORY_STARTER -> Product.STARTER_PRODUCT_TYPES
+                else -> Product.PRODUCT_TYPES
+            }
+        }
+
+        LaunchedEffect(selectedCategory) {
+            if (!currentProductTypes.contains(productType) && productType.isNotBlank()) {
+                productType = currentProductTypes.firstOrNull() ?: "Не указано"
+            }
+        }
 
         var manufacturer by remember(current, isCreatingNew) {
             mutableStateOf(
@@ -831,6 +846,26 @@ fun TemplatesScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Text(
+                        text = "Категория товара:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Product.PRODUCT_CATEGORIES.forEach { categoryOpt ->
+                            val isSelected = selectedCategory == categoryOpt
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedCategory = categoryOpt },
+                                label = { Text(categoryOpt) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
                     DetailCodeInputSection(
                         detailCodeInput = detailCodeInput,
                         onDetailCodeInputChange = { detailCodeInput = it },
@@ -855,7 +890,7 @@ fun TemplatesScreen(
                             expanded = productTypeExpanded,
                             onDismissRequest = { productTypeExpanded = false }
                         ) {
-                            Product.PRODUCT_TYPES.forEach { typeOption ->
+                            currentProductTypes.forEach { typeOption ->
                                 DropdownMenuItem(
                                     text = { Text(typeOption) },
                                     onClick = {
@@ -1162,6 +1197,7 @@ fun TemplatesScreen(
                                 repository.createTemplate(
                                     boxCode = boxCode,
                                     detailCode = finalDetailCode,
+                                    category = selectedCategory,
                                     productType = productType,
                                     manufacturer = cleanManufacturer,
                                     carBrand = primaryBrand,
@@ -1188,6 +1224,7 @@ fun TemplatesScreen(
                                 val updatedTpl = current.copy(
                                     boxCode = boxCode.trim(),
                                     detailCode = finalDetailCode,
+                                    category = selectedCategory,
                                     productType = if (productType == "Не указано") "" else productType.trim(),
                                     manufacturer = cleanManufacturer,
                                     carBrand = primaryBrand,

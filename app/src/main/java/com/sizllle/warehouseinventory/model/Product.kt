@@ -4,6 +4,7 @@ data class Product(
     val id: String = "",
     val boxCode: String = "",
     val detailCode: String = "",
+    val category: String = CATEGORY_GENERATOR,
     val productType: String = "",
     val manufacturer: String = "",
     val carBrand: String = "",
@@ -54,7 +55,13 @@ data class Product(
         const val STATUS_ORDER_HISTORY = "order_history"
         const val MAX_NOTE_WORDS = 20
 
-        val PRODUCT_TYPES = listOf(
+        const val CATEGORY_GENERATOR = "Генератор"
+        const val CATEGORY_STARTER = "Стартер"
+        const val CATEGORY_NONE = "Не выбрано"
+
+        val PRODUCT_CATEGORIES = listOf(CATEGORY_NONE, CATEGORY_GENERATOR, CATEGORY_STARTER)
+
+        val GENERATOR_PRODUCT_TYPES = listOf(
             "Не указано",
             "Муфта",
             "Шкив",
@@ -65,13 +72,33 @@ data class Product(
             "Якорь (статор)",
             "Щётки",
             "Подшипники",
-            "Бендикс",
-            "Редуктор",
-            "Втягивающее реле",
-            "Задняя крышка",
-            "Рем комплект",
             "Другое"
         )
+
+        val STARTER_PRODUCT_TYPES = listOf(
+            "Не указано",
+            "Бендикс",
+            "Втягивающее реле",
+            "Контактная группа",
+            "Якорь (ротор)",
+            "Обмотка (статор)",
+            "Щётки",
+            "Щёткодержатель",
+            "Щёточный узел",
+            "Редуктор",
+            "Планетарный механизм",
+            "Вилка бендикса",
+            "Шестерня привода",
+            "Подшипники",
+            "Втулки",
+            "Корпус",
+            "Крышка",
+            "Коллектор",
+            "Ремкомплект",
+            "Другое"
+        )
+
+        val PRODUCT_TYPES = (GENERATOR_PRODUCT_TYPES + STARTER_PRODUCT_TYPES).distinct()
 
         val MANUFACTURERS = listOf(
             "Не указано",
