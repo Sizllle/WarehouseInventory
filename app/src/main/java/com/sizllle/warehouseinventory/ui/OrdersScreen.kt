@@ -409,6 +409,9 @@ fun OrdersScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Код коробки: ${product.boxCode}", fontWeight = FontWeight.Bold)
                     Text("Код детали: ${product.detailCode.ifBlank { "Не указан" }}")
+                    if (product.unitManufacturer.isNotBlank() && !product.unitManufacturer.equals("Не указано", ignoreCase = true)) {
+                        Text("Производитель агрегата: ${product.unitManufacturer}", fontWeight = FontWeight.SemiBold)
+                    }
                     Text("Тип товара: ${product.productType.ifBlank { "Не указан" }}")
                     Text("Производитель: ${product.manufacturer.ifBlank { "Не указан" }}")
                     Text("Автомобили: ${product.formattedVehicles().ifBlank { "Не указаны" }}")

@@ -772,6 +772,16 @@ fun TemplatesScreen(
         }
         var manufacturerExpanded by remember { mutableStateOf(false) }
 
+        var unitManufacturer by remember(current, isCreatingNew) {
+            mutableStateOf(
+                current?.unitManufacturer?.takeIf { it.isNotBlank() } ?: Product.UNIT_MANUFACTURERS.first()
+            )
+        }
+        var unitManufacturerExpanded by remember { mutableStateOf(false) }
+        var customUnitManufacturer by remember(current, isCreatingNew) {
+            mutableStateOf(if (!Product.UNIT_MANUFACTURERS.contains(current?.unitManufacturer.orEmpty()) && current?.unitManufacturer.orEmpty().isNotBlank()) current?.unitManufacturer.orEmpty() else "")
+        }
+
         var compatibilities by remember(current, isCreatingNew) { mutableStateOf(initialCompat) }
         var selectedBrand by remember(current, isCreatingNew) { mutableStateOf(Product.CAR_BRANDS.first()) }
         var brandDropdownExpanded by remember { mutableStateOf(false) }
@@ -930,6 +940,48 @@ fun TemplatesScreen(
                                 )
                             }
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ExposedDropdownMenuBox(
+                        expanded = unitManufacturerExpanded,
+                        onExpandedChange = { unitManufacturerExpanded = !unitManufacturerExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = unitManufacturer,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Производитель генератора / стартера") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = unitManufacturerExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = unitManufacturerExpanded,
+                            onDismissRequest = { unitManufacturerExpanded = false }
+                        ) {
+                            Product.UNIT_MANUFACTURERS.forEach { opt ->
+                                DropdownMenuItem(
+                                    text = { Text(opt) },
+                                    onClick = {
+                                        unitManufacturer = opt
+                                        unitManufacturerExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (unitManufacturer.equals("Другое", ignoreCase = true)) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = customUnitManufacturer,
+                            onValueChange = { customUnitManufacturer = it },
+                            label = { Text("Введите производителя агрегата") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     Card(
@@ -1186,6 +1238,7 @@ fun TemplatesScreen(
                         }
                         val parsedPrice = Product.parsePriceOrNull(priceText)
                         val cleanManufacturer = if (manufacturer == "Не указано") "" else manufacturer.trim()
+                        val effectiveUnitManuf = if (unitManufacturer.equals("Другое", ignoreCase = true)) customUnitManufacturer.trim() else unitManufacturer
                         val primaryBrand = compatibilities.firstOrNull()?.brand.orEmpty()
                         val finalDetailCode = Product.formatDetailCodes(
                             detailCodesList + Product.parseDetailCodes(detailCodeInput)
@@ -1198,6 +1251,7 @@ fun TemplatesScreen(
                                     boxCode = boxCode,
                                     detailCode = finalDetailCode,
                                     category = selectedCategory,
+                                    unitManufacturer = effectiveUnitManuf,
                                     productType = productType,
                                     manufacturer = cleanManufacturer,
                                     carBrand = primaryBrand,
@@ -1225,6 +1279,7 @@ fun TemplatesScreen(
                                     boxCode = boxCode.trim(),
                                     detailCode = finalDetailCode,
                                     category = selectedCategory,
+                                    unitManufacturer = effectiveUnitManuf,
                                     productType = if (productType == "Не указано") "" else productType.trim(),
                                     manufacturer = cleanManufacturer,
                                     carBrand = primaryBrand,

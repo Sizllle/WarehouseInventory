@@ -86,6 +86,10 @@ fun AddProductScreen(
     var manufacturerExpanded by remember { mutableStateOf(false) }
     var customManufacturer by remember { mutableStateOf("") }
 
+    var unitManufacturer by remember { mutableStateOf(Product.UNIT_MANUFACTURERS.first()) }
+    var unitManufacturerExpanded by remember { mutableStateOf(false) }
+    var customUnitManufacturer by remember { mutableStateOf("") }
+
     var carBrand by remember { mutableStateOf(Product.CAR_BRANDS.first()) }
     var carBrandExpanded by remember { mutableStateOf(false) }
     var selectedModels by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -191,6 +195,11 @@ fun AddProductScreen(
         } else {
             manufacturer
         }
+        val effectiveUnitManufacturer = if (unitManufacturer.equals("Другое", ignoreCase = true)) {
+            customUnitManufacturer.trim()
+        } else {
+            unitManufacturer
+        }
 
         isError = false
         isSaving = true
@@ -204,6 +213,7 @@ fun AddProductScreen(
                 boxCode = boxCode,
                 detailCode = effectiveDetailCode,
                 category = selectedCategory,
+                unitManufacturer = effectiveUnitManufacturer,
                 productType = productType,
                 manufacturer = effectiveManufacturer,
                 carBrand = primaryBrand,
@@ -221,9 +231,12 @@ fun AddProductScreen(
                 boxCode = ""
                 detailCodeInput = ""
                 detailCodesList = emptyList()
+                selectedCategory = Product.CATEGORY_NONE
                 productType = Product.PRODUCT_TYPES.first()
                 manufacturer = Product.MANUFACTURERS.first()
                 customManufacturer = ""
+                unitManufacturer = Product.UNIT_MANUFACTURERS.first()
+                customUnitManufacturer = ""
                 carBrand = Product.CAR_BRANDS.first()
                 selectedModels = emptyList()
                 customModelText = ""
@@ -346,6 +359,17 @@ fun AddProductScreen(
                                 } else {
                                     manufacturer = Product.MANUFACTURERS.first()
                                     customManufacturer = ""
+                                }
+                                val cleanUnitManuf = tpl.unitManufacturer.trim()
+                                if (cleanUnitManuf.isNotBlank() && Product.UNIT_MANUFACTURERS.contains(cleanUnitManuf)) {
+                                    unitManufacturer = cleanUnitManuf
+                                    customUnitManufacturer = ""
+                                } else if (cleanUnitManuf.isNotBlank()) {
+                                    unitManufacturer = "Другое"
+                                    customUnitManufacturer = cleanUnitManuf
+                                } else {
+                                    unitManufacturer = Product.UNIT_MANUFACTURERS.first()
+                                    customUnitManufacturer = ""
                                 }
                                 val tplCompat = if (tpl.vehicleCompatibilities.isNotEmpty()) {
                                     tpl.vehicleCompatibilities
@@ -483,6 +507,49 @@ fun AddProductScreen(
                 value = customManufacturer,
                 onValueChange = { customManufacturer = it },
                 label = { Text("Введите производителя") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        ExposedDropdownMenuBox(
+            expanded = unitManufacturerExpanded,
+            onExpandedChange = { unitManufacturerExpanded = !unitManufacturerExpanded },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OutlinedTextField(
+                value = unitManufacturer,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Производитель генератора / стартера") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = unitManufacturerExpanded) },
+                modifier = Modifier
+                    .menuAnchor()
+                    .fillMaxWidth()
+            )
+            ExposedDropdownMenu(
+                expanded = unitManufacturerExpanded,
+                onDismissRequest = { unitManufacturerExpanded = false }
+            ) {
+                Product.UNIT_MANUFACTURERS.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            unitManufacturer = option
+                            unitManufacturerExpanded = false
+                        }
+                    )
+                }
+            }
+        }
+
+        if (unitManufacturer.equals("Другое", ignoreCase = true)) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = customUnitManufacturer,
+                onValueChange = { customUnitManufacturer = it },
+                label = { Text("Введите производителя агрегата") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -826,6 +893,12 @@ fun AddProductScreen(
                 val primaryBrand = finalCompatibilities.firstOrNull()?.brand
                     ?: if (carBrand == "Не указано") "" else carBrand.trim()
 
+                val effectiveUnitManufacturer = if (unitManufacturer.equals("Другое", ignoreCase = true)) {
+                    customUnitManufacturer.trim()
+                } else {
+                    unitManufacturer
+                }
+
                 isError = false
                 isSavingTemplate = true
                 statusMessage = null
@@ -838,6 +911,7 @@ fun AddProductScreen(
                         boxCode = boxCode,
                         detailCode = effectiveDetailCode,
                         category = selectedCategory,
+                        unitManufacturer = effectiveUnitManufacturer,
                         productType = productType,
                         manufacturer = manufacturer,
                         carBrand = primaryBrand,

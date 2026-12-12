@@ -790,6 +790,9 @@ fun WarehouseScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text("Код детали: ${product.detailCode.ifBlank { "Не указан" }}")
+                    if (product.unitManufacturer.isNotBlank() && !product.unitManufacturer.equals("Не указано", ignoreCase = true)) {
+                        Text("Производитель агрегата: ${product.unitManufacturer}", fontWeight = FontWeight.SemiBold)
+                    }
                     Text("Тип товара: ${product.productType.ifBlank { "Не указан" }}")
                     Text("Производитель: ${product.manufacturer.ifBlank { "Не указан" }}")
                     Text("Автомобили: ${product.formattedVehicles().ifBlank { "Не указаны" }}")
@@ -927,6 +930,14 @@ fun WarehouseScreen(
         var manufacturerExpanded by remember { mutableStateOf(false) }
         var customManufacturer by remember(itemToEdit) {
             mutableStateOf(if (!Product.MANUFACTURERS.contains(itemToEdit.manufacturer) && itemToEdit.manufacturer.isNotBlank()) itemToEdit.manufacturer else "")
+        }
+
+        var unitManufacturer by remember(itemToEdit) {
+            mutableStateOf(itemToEdit.unitManufacturer.takeIf { it.isNotBlank() } ?: Product.UNIT_MANUFACTURERS.first())
+        }
+        var unitManufacturerExpanded by remember { mutableStateOf(false) }
+        var customUnitManufacturer by remember(itemToEdit) {
+            mutableStateOf(if (!Product.UNIT_MANUFACTURERS.contains(itemToEdit.unitManufacturer) && itemToEdit.unitManufacturer.isNotBlank()) itemToEdit.unitManufacturer else "")
         }
 
         var compatibilities by remember(itemToEdit) { mutableStateOf(initialCompat) }
@@ -1084,6 +1095,48 @@ fun WarehouseScreen(
                             value = customManufacturer,
                             onValueChange = { customManufacturer = it },
                             label = { Text("Введите производителя") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ExposedDropdownMenuBox(
+                        expanded = unitManufacturerExpanded,
+                        onExpandedChange = { unitManufacturerExpanded = !unitManufacturerExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = unitManufacturer,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Производитель генератора / стартера") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = unitManufacturerExpanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = unitManufacturerExpanded,
+                            onDismissRequest = { unitManufacturerExpanded = false }
+                        ) {
+                            Product.UNIT_MANUFACTURERS.forEach { opt ->
+                                DropdownMenuItem(
+                                    text = { Text(opt) },
+                                    onClick = {
+                                        unitManufacturer = opt
+                                        unitManufacturerExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (unitManufacturer.equals("Другое", ignoreCase = true)) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = customUnitManufacturer,
+                            onValueChange = { customUnitManufacturer = it },
+                            label = { Text("Введите производителя агрегата") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1369,6 +1422,11 @@ fun WarehouseScreen(
                         } else {
                             manufacturer
                         }
+                        val effectiveUnitManuf = if (unitManufacturer.equals("Другое", ignoreCase = true)) {
+                            customUnitManufacturer.trim()
+                        } else {
+                            unitManufacturer
+                        }
                         if (boxCode.isBlank()) {
                             editError = "Код коробки обязателен"
                             return@Button
@@ -1387,6 +1445,7 @@ fun WarehouseScreen(
                                 boxCode = boxCode,
                                 detailCode = finalDetailCode,
                                 category = selectedCategory,
+                                unitManufacturer = effectiveUnitManuf,
                                 productType = productType,
                                 manufacturer = effectiveManuf,
                                 vehicleCompatibilities = compatibilities,

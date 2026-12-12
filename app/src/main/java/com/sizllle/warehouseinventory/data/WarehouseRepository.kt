@@ -103,6 +103,7 @@ class WarehouseRepository(
     private fun buildKeywords(
         boxCode: String,
         detailCode: String,
+        unitManufacturer: String,
         productType: String,
         manufacturer: String,
         compatibilities: List<CarCompatibility>,
@@ -110,7 +111,7 @@ class WarehouseRepository(
     ): List<String> {
         val vehicleTokens = compatibilities.flatMap { listOf(it.brand) + it.models }
         val detailTokens = Product.parseDetailCodes(detailCode)
-        return (listOf(boxCode, detailCode, productType, manufacturer, note) + detailTokens + vehicleTokens)
+        return (listOf(boxCode, detailCode, unitManufacturer, productType, manufacturer, note) + detailTokens + vehicleTokens)
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() && it != "не указано" }
             .distinct()
@@ -128,6 +129,7 @@ class WarehouseRepository(
             boxCode = doc.getString("boxCode").orEmpty(),
             detailCode = doc.getString("detailCode").orEmpty(),
             category = effectiveCat,
+            unitManufacturer = doc.getString("unitManufacturer").orEmpty(),
             productType = doc.getString("productType").orEmpty(),
             manufacturer = doc.getString("manufacturer").orEmpty(),
             carBrand = effectiveBrand,
@@ -162,6 +164,7 @@ class WarehouseRepository(
             boxCode = doc.getString("boxCode").orEmpty(),
             detailCode = doc.getString("detailCode").orEmpty(),
             category = effectiveCat,
+            unitManufacturer = doc.getString("unitManufacturer").orEmpty(),
             productType = doc.getString("productType").orEmpty(),
             manufacturer = doc.getString("manufacturer").orEmpty(),
             carBrand = effectiveBrand,
@@ -184,6 +187,7 @@ class WarehouseRepository(
         boxCode: String,
         detailCode: String,
         category: String = Product.CATEGORY_GENERATOR,
+        unitManufacturer: String = "",
         productType: String,
         manufacturer: String,
         carBrand: String,
@@ -210,6 +214,7 @@ class WarehouseRepository(
 
             val cleanProductType = normalizeProductType(productType)
             val cleanManufacturer = normalizeManufacturer(manufacturer)
+            val cleanUnitManufacturer = normalizeManufacturer(unitManufacturer)
             val normalizedCompat = normalizeCompatibilities(vehicleCompatibilities, carBrand)
             val cleanCarBrand = normalizedCompat.firstOrNull()?.brand
                 ?: if (carBrand == "Не указано") "" else carBrand.trim()
@@ -223,6 +228,7 @@ class WarehouseRepository(
             val keywords = buildKeywords(
                 boxCode = cleanBoxCode,
                 detailCode = detailCode,
+                unitManufacturer = cleanUnitManufacturer,
                 productType = cleanProductType,
                 manufacturer = cleanManufacturer,
                 compatibilities = normalizedCompat,
@@ -273,6 +279,8 @@ class WarehouseRepository(
                     "detailCode" to detailCode.trim(),
                     "detailCodeLower" to detailCode.trim().lowercase(),
                     "category" to category.trim(),
+                    "unitManufacturer" to cleanUnitManufacturer,
+                    "unitManufacturerLower" to cleanUnitManufacturer.lowercase(),
                     "productType" to cleanProductType,
                     "productTypeLower" to cleanProductType.lowercase(),
                     "manufacturer" to cleanManufacturer,
@@ -305,6 +313,7 @@ class WarehouseRepository(
         boxCode: String,
         detailCode: String,
         category: String,
+        unitManufacturer: String,
         productType: String,
         manufacturer: String,
         vehicleCompatibilities: List<CarCompatibility>,
@@ -331,6 +340,7 @@ class WarehouseRepository(
             val cleanDetailCode = detailCode.trim()
             val cleanProductType = normalizeProductType(productType)
             val cleanManufacturer = normalizeManufacturer(manufacturer)
+            val cleanUnitManufacturer = normalizeManufacturer(unitManufacturer)
             val normalizedCompat = normalizeCompatibilities(vehicleCompatibilities, targetProduct.carBrand)
             val cleanCarBrand = normalizedCompat.firstOrNull()?.brand.orEmpty()
             val cleanNote = Product.limitWords(note)
@@ -339,6 +349,7 @@ class WarehouseRepository(
             val keywords = buildKeywords(
                 boxCode = cleanBoxCode,
                 detailCode = cleanDetailCode,
+                unitManufacturer = cleanUnitManufacturer,
                 productType = cleanProductType,
                 manufacturer = cleanManufacturer,
                 compatibilities = normalizedCompat,
@@ -374,6 +385,8 @@ class WarehouseRepository(
                     "detailCode" to cleanDetailCode,
                     "detailCodeLower" to cleanDetailCode.lowercase(),
                     "category" to category.trim(),
+                    "unitManufacturer" to cleanUnitManufacturer,
+                    "unitManufacturerLower" to cleanUnitManufacturer.lowercase(),
                     "productType" to cleanProductType,
                     "productTypeLower" to cleanProductType.lowercase(),
                     "manufacturer" to cleanManufacturer,
@@ -407,6 +420,7 @@ class WarehouseRepository(
                     "boxCodeLower" to cleanBoxCode.lowercase(),
                     "detailCode" to cleanDetailCode,
                     "category" to category.trim(),
+                    "unitManufacturer" to cleanUnitManufacturer,
                     "productType" to cleanProductType,
                     "manufacturer" to cleanManufacturer,
                     "carBrand" to cleanCarBrand,
@@ -457,6 +471,7 @@ class WarehouseRepository(
 
             val cleanProductType = normalizeProductType(template.productType)
             val cleanManufacturer = normalizeManufacturer(template.manufacturer)
+            val cleanUnitManufacturer = normalizeManufacturer(template.unitManufacturer)
             val normalizedCompat = normalizeCompatibilities(
                 template.vehicleCompatibilities,
                 template.carBrand
@@ -469,6 +484,7 @@ class WarehouseRepository(
             val keywords = buildKeywords(
                 boxCode = cleanBoxCode,
                 detailCode = cleanDetailCode,
+                unitManufacturer = cleanUnitManufacturer,
                 productType = cleanProductType,
                 manufacturer = cleanManufacturer,
                 compatibilities = normalizedCompat,
@@ -483,6 +499,8 @@ class WarehouseRepository(
                     "detailCode" to cleanDetailCode,
                     "detailCodeLower" to cleanDetailCode.lowercase(),
                     "category" to template.category.trim(),
+                    "unitManufacturer" to cleanUnitManufacturer,
+                    "unitManufacturerLower" to cleanUnitManufacturer.lowercase(),
                     "productType" to cleanProductType,
                     "productTypeLower" to cleanProductType.lowercase(),
                     "manufacturer" to cleanManufacturer,
@@ -779,6 +797,7 @@ class WarehouseRepository(
         boxCode: String,
         detailCode: String,
         category: String = Product.CATEGORY_GENERATOR,
+        unitManufacturer: String = "",
         productType: String,
         manufacturer: String,
         carBrand: String,
@@ -815,6 +834,7 @@ class WarehouseRepository(
 
             val cleanProductType = normalizeProductType(productType)
             val cleanManufacturer = normalizeManufacturer(manufacturer)
+            val cleanUnitManufacturer = normalizeManufacturer(unitManufacturer)
             val normalizedCompat = normalizeCompatibilities(vehicleCompatibilities, carBrand)
             val cleanCarBrand = normalizedCompat.firstOrNull()?.brand
                 ?: if (carBrand == "Не указано") "" else carBrand.trim()
@@ -825,6 +845,8 @@ class WarehouseRepository(
                 "boxCodeLower" to cleanBoxCode.lowercase(),
                 "detailCode" to detailCode.trim(),
                 "category" to category.trim(),
+                "unitManufacturer" to cleanUnitManufacturer,
+                "unitManufacturerLower" to cleanUnitManufacturer.lowercase(),
                 "productType" to cleanProductType,
                 "manufacturer" to cleanManufacturer,
                 "carBrand" to cleanCarBrand,
@@ -872,6 +894,7 @@ class WarehouseRepository(
 
             val cleanProductType = normalizeProductType(template.productType)
             val cleanManufacturer = normalizeManufacturer(template.manufacturer)
+            val cleanUnitManufacturer = normalizeManufacturer(template.unitManufacturer)
             val normalizedCompat = normalizeCompatibilities(
                 template.vehicleCompatibilities,
                 template.carBrand
@@ -884,6 +907,8 @@ class WarehouseRepository(
                 "boxCodeLower" to cleanBoxCode.lowercase(),
                 "detailCode" to template.detailCode.trim(),
                 "category" to template.category.trim(),
+                "unitManufacturer" to cleanUnitManufacturer,
+                "unitManufacturerLower" to cleanUnitManufacturer.lowercase(),
                 "productType" to cleanProductType,
                 "manufacturer" to cleanManufacturer,
                 "carBrand" to cleanCarBrand,
