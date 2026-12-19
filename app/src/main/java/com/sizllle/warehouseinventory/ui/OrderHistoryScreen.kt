@@ -376,7 +376,7 @@ fun OrderHistoryScreen(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "История заказов (7 дней)",
+                        text = "История заказов",
                         style = MaterialTheme.typography.headlineSmall
                     )
                     OutlinedButton(

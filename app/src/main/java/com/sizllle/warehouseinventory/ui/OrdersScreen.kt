@@ -177,7 +177,7 @@ fun OrdersScreen(
                 style = MaterialTheme.typography.headlineSmall
             )
             OutlinedButton(onClick = onOpenOrderHistory) {
-                Text("📜 История заказов")
+                Text("История заказов")
             }
         }
         if (showCounts) {
