@@ -179,7 +179,8 @@ class WarehouseRepository(
             note = doc.getString("note").orEmpty(),
             price = doc.getDouble("price"),
             defaultRack = (doc.getLong("defaultRack") ?: 1L).toInt(),
-            defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt()
+            defaultShelf = (doc.getLong("defaultShelf") ?: 1L).toInt(),
+            createdAt = doc.getString("createdAt").orEmpty()
         )
     }
 
@@ -855,7 +856,8 @@ class WarehouseRepository(
                 "note" to cleanNote,
                 "price" to price,
                 "defaultRack" to defaultRack,
-                "defaultShelf" to defaultShelf
+                "defaultShelf" to defaultShelf,
+                "createdAt" to formatCurrentDateTime()
             )
             docRef.set(data).await()
             Result.success(Unit)

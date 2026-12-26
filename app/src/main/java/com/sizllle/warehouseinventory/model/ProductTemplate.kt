@@ -14,7 +14,8 @@ data class ProductTemplate(
     val note: String = "",
     val price: Double? = null,
     val defaultRack: Int = 1,
-    val defaultShelf: Int = 1
+    val defaultShelf: Int = 1,
+    val createdAt: String = ""
 ) {
     fun detailCodesList(): List<String> {
         return Product.parseDetailCodes(detailCode)
