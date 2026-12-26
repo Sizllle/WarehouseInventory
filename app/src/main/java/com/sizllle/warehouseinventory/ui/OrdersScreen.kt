@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,6 +86,8 @@ fun OrdersScreen(
     var returnDialogGroup by remember { mutableStateOf<OrderGroupItem?>(null) }
     var selectedGroup by remember { mutableStateOf<OrderGroupItem?>(null) }
     var selectedProduct by remember { mutableStateOf<Product?>(null) }
+    var removeTargetProduct by remember { mutableStateOf<Product?>(null) }
+    var isRemovingProduct by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -450,10 +453,24 @@ fun OrdersScreen(
                             selectedGroup = null
                             editingProduct = product
                         },
-                        enabled = busyBoxCode == null,
+                        enabled = busyBoxCode == null && !isRemovingProduct,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Редактировать")
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = {
+                            removeTargetProduct = product
+                        },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        enabled = busyBoxCode == null && !isRemovingProduct,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Убрать из закупок")
                     }
                 }
             },
@@ -462,7 +479,7 @@ fun OrdersScreen(
                     onClick = {
                         returnItemsToStock(product.boxCode, countToReturn = 1)
                     },
-                    enabled = busyBoxCode == null
+                    enabled = busyBoxCode == null && !isRemovingProduct
                 ) {
                     Text("Вернуть на склад")
                 }
@@ -473,9 +490,62 @@ fun OrdersScreen(
                         selectedProduct = null
                         selectedGroup = null
                     },
-                    enabled = busyBoxCode == null
+                    enabled = busyBoxCode == null && !isRemovingProduct
                 ) {
                     Text("Закрыть")
+                }
+            }
+        )
+    }
+
+    val tplToRemove = removeTargetProduct
+    if (tplToRemove != null) {
+        AlertDialog(
+            onDismissRequest = { if (!isRemovingProduct) removeTargetProduct = null },
+            title = { Text("Убрать товар из закупок?") },
+            text = {
+                Text(
+                    "Товар с кодом коробки «${tplToRemove.boxCode}» будет удалён из списка закупок без переноса в историю заказов."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isRemovingProduct = true
+                        scope.launch {
+                            repository.deleteProduct(tplToRemove.id)
+                                .onSuccess {
+                                    historyPreferences?.recordAction(
+                                        actionTitle = "Удаление из закупок",
+                                        details = "Коробка: ${tplToRemove.boxCode.trim()}"
+                                    )
+                                    isRemovingProduct = false
+                                    removeTargetProduct = null
+                                    selectedProduct = null
+                                    selectedGroup = null
+                                    loadOrders()
+                                }
+                                .onFailure { err ->
+                                    isRemovingProduct = false
+                                    removeTargetProduct = null
+                                    errorText = err.localizedMessage ?: "Ошибка удаления товара"
+                                }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    ),
+                    enabled = !isRemovingProduct
+                ) {
+                    Text(if (isRemovingProduct) "Удаление..." else "Убрать")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { if (!isRemovingProduct) removeTargetProduct = null },
+                    enabled = !isRemovingProduct
+                ) {
+                    Text("Отмена")
                 }
             }
         )
