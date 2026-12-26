@@ -937,4 +937,22 @@ class WarehouseRepository(
             Result.failure(e)
         }
     }
+
+    suspend fun getProductsByBoxCode(boxCode: String): Result<List<Product>> {
+        return try {
+            val clean = boxCode.trim()
+            if (clean.isEmpty()) return Result.success(emptyList())
+            val collection = productsCollection ?: return Result.success(emptyList())
+            val snapshot = collection
+                .whereEqualTo("boxCodeLower", clean.lowercase())
+                .get()
+                .await()
+            val list = snapshot.documents.map { doc ->
+                mapProductDoc(doc, Product.STATUS_IN_STOCK)
+            }
+            Result.success(list)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }

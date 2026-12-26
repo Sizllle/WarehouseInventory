@@ -200,6 +200,7 @@ fun AddProductScreen(
         } else {
             unitManufacturer
         }
+        val savedBoxCode = boxCode.trim()
 
         isError = false
         isSaving = true
@@ -210,7 +211,7 @@ fun AddProductScreen(
 
         scope.launch {
             val result = repository.addProduct(
-                boxCode = boxCode,
+                boxCode = savedBoxCode,
                 detailCode = effectiveDetailCode,
                 category = selectedCategory,
                 unitManufacturer = effectiveUnitManufacturer,
@@ -255,7 +256,7 @@ fun AddProductScreen(
                 }
                 historyPreferences?.recordAction(
                     actionTitle = "Добавление товара на склад",
-                    details = "Коробка: ${boxCode.trim()}, кол-во: $qtyToAdd шт., Стеллаж $rack — Полка $shelf"
+                    details = "Коробка: $savedBoxCode, кол-во: $qtyToAdd шт., Стеллаж $rack — Полка $shelf"
                 )
                 onProductAdded()
             }.onFailure { err ->

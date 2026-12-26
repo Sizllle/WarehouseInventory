@@ -165,7 +165,9 @@ class MainActivity : ComponentActivity() {
                             )
                         } else if (selectedTab == 3 && showHistoryScreen) {
                             ActivityHistoryScreen(
+                                repository = repository,
                                 historyPreferences = historyPreferences,
+                                markupPercent = markupPercent,
                                 onBack = { showHistoryScreen = false }
                             )
                         } else if (selectedTab == 3 && showMarkupSettingsScreen) {
